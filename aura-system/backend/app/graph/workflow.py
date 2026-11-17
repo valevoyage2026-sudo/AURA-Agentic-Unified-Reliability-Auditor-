@@ -11,17 +11,26 @@ from app.graph.planner import ClaimPlanner, get_verifiable_claims
 logger = logging.getLogger(__name__)
 
 
+def _get_val(state: Any, key: str, default: Any = None) -> Any:
+    """Helper to read property from either dict/TypedDict or Pydantic BaseModel."""
+    if isinstance(state, dict):
+        return state.get(key, default)
+    return getattr(state, key, default)
+
+
 def planner_node(state: AuraState) -> Dict[str, Any]:
     """Node 1: Extract atomic claims with verbatim character spans."""
     planner = ClaimPlanner()
-    claims = planner.decompose(state["original_text"])
+    original_text = _get_val(state, "original_text", "")
+    claims = planner.decompose(original_text)
     return {"claims": claims}
 
 
 def retrieval_node(state: AuraState) -> Dict[str, Any]:
     """Node 2: Retrieve evidence for verifiable claims (Stub for Dev 2 integration)."""
-    verifiable = get_verifiable_claims(state["claims"])
-    evidence_map = dict(state.get("evidence", {}))
+    claims = _get_val(state, "claims", [])
+    verifiable = get_verifiable_claims(claims)
+    evidence_map = dict(_get_val(state, "evidence", {}) or {})
     
     # Initialize empty evidence list per claim if not present
     for claim in verifiable:
@@ -33,9 +42,10 @@ def retrieval_node(state: AuraState) -> Dict[str, Any]:
 
 def verification_node(state: AuraState) -> Dict[str, Any]:
     """Node 3: Execute specialized verification agents (Stub for Dev 3 integration)."""
-    verifications = dict(state.get("verifications", {}))
-    verifiable = get_verifiable_claims(state["claims"])
-    evidence_map = state.get("evidence", {})
+    verifications = dict(_get_val(state, "verifications", {}) or {})
+    claims = _get_val(state, "claims", [])
+    verifiable = get_verifiable_claims(claims)
+    evidence_map = _get_val(state, "evidence", {}) or {}
 
     for claim in verifiable:
         if claim.id not in verifications:
@@ -64,9 +74,9 @@ def verification_node(state: AuraState) -> Dict[str, Any]:
 
 def evaluation_node(state: AuraState) -> Dict[str, Any]:
     """Node 4: Evaluate reliability and increment iteration counter."""
-    current_iteration = state.get("iteration", 0) + 1
-    verifications = state.get("verifications", {})
-    claims = state.get("claims", [])
+    current_iteration = _get_val(state, "iteration", 0) + 1
+    verifications = _get_val(state, "verifications", {}) or {}
+    claims = _get_val(state, "claims", []) or []
     
     unresolved = []
     unreliable_count = 0
@@ -109,7 +119,7 @@ def evaluation_node(state: AuraState) -> Dict[str, Any]:
 
 def refinement_node(state: AuraState) -> Dict[str, Any]:
     """Node 5: Self-repair unsupported/unreliable claims (Stub for Dev 4 integration)."""
-    return {"refined_text": state.get("original_text")}
+    return {"refined_text": _get_val(state, "original_text", "")}
 
 
 def should_continue(state: AuraState) -> Literal["refinement", "__end__"]:
@@ -119,9 +129,9 @@ def should_continue(state: AuraState) -> Literal["refinement", "__end__"]:
     - If max_iterations reached, terminate (loop safety cap).
     - Otherwise proceed to refinement pass.
     """
-    reliability = state.get("reliability")
-    iteration = state.get("iteration", 0)
-    max_iterations = state.get("max_iterations", 2)
+    reliability = _get_val(state, "reliability")
+    iteration = _get_val(state, "iteration", 0)
+    max_iterations = _get_val(state, "max_iterations", 2)
 
     if reliability and reliability.bucket == "reliable":
         return END  # type: ignore
@@ -133,7 +143,7 @@ def should_continue(state: AuraState) -> Literal["refinement", "__end__"]:
     return "refinement"
 
 
-def build_aura_graph() -> StateGraph:
+def build_aura_graph() -> Any:
     """Builds and compiles the LangGraph StateGraph workflow."""
     builder = StateGraph(AuraState)
 

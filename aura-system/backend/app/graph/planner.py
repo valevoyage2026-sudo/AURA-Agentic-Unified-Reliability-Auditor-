@@ -65,9 +65,8 @@ class ClaimPlanner:
                 Claim(
                     id=claim_id,
                     text=span_text,
-                    type=claim_type,
-                    start_char=start_char,
-                    end_char=end_char,
+                    type=claim_type,  # type: ignore
+                    char_span=(start_char, end_char),
                     depends_on=[],
                 )
             )
@@ -112,8 +111,7 @@ class ClaimPlanner:
             id="claim_001",
             text=clean_text,
             type="factual-compound",
-            start_char=start,
-            end_char=end,
+            char_span=(start, end),
             depends_on=[],
         )
 

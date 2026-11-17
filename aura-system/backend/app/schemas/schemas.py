@@ -3,7 +3,7 @@ Shared data contracts for AURA pipeline as specified in AGENTS.md and Architectu
 Frozen by Dev 4 for Week 1 foundation.
 """
 
-from typing import Literal, Optional, List, Dict
+from typing import Literal, Optional, List, Dict, Tuple
 from pydantic import BaseModel, Field
 
 
@@ -11,8 +11,16 @@ class Claim(BaseModel):
     id: str = Field(description="Canonical claim identifier, e.g., claim_a1b2c3d4e5f6")
     text: str = Field(description="Verbatim text span extracted from original text")
     type: Literal["factual-atomic", "factual-compound", "citation", "subjective", "unverifiable"]
-    char_span: tuple[int, int] = Field(description="Span offset (start_char, end_char) in original text")
+    char_span: Tuple[int, int] = Field(default=(0, 0), description="Span offset (start_char, end_char) in original text")
     depends_on: List[str] = Field(default_factory=list, description="IDs of parent claims if decomposed")
+
+    @property
+    def start_char(self) -> int:
+        return self.char_span[0]
+
+    @property
+    def end_char(self) -> int:
+        return self.char_span[1]
 
 
 class Evidence(BaseModel):
@@ -30,13 +38,28 @@ class VerificationResult(BaseModel):
     verdict: Literal["supported", "contradicted", "insufficient_evidence", "invalid", "weak_attribution", "n/a"]
     confidence: float = Field(ge=0.0, le=1.0)
     evidence_refs: List[str] = Field(default_factory=list, description="IDs of Evidence items used")
-    rationale: str = Field(description="Short audit explanation of the verdict")
+    rationale: str = Field(default="", description="Short audit explanation of the verdict")
 
 
 class ReliabilityReport(BaseModel):
     score: float = Field(ge=0.0, le=1.0)
     bucket: Literal["reliable", "borderline", "unreliable", "unresolved"]
     contributing_agents: List[str] = Field(default_factory=list)
+
+
+class EditItem(BaseModel):
+    span: Tuple[int, int] = Field(description="[start_char, end_char]")
+    original: str = Field(description="Original claim text")
+    replacement: str = Field(description="Replacement text")
+    reason: str = Field(description="Reason for modification")
+
+    @property
+    def start_char(self) -> int:
+        return self.span[0]
+
+    @property
+    def end_char(self) -> int:
+        return self.span[1]
 
 
 class AuraState(BaseModel):
@@ -48,7 +71,10 @@ class AuraState(BaseModel):
     reliability: Optional[ReliabilityReport] = None
     iteration: int = 0
     max_iterations: int = 2
-    trace_id: str
+    trace_id: str = ""
+    unresolved_claims: List[str] = Field(default_factory=list)
+    refined_text: Optional[str] = None
+    edits: List[EditItem] = Field(default_factory=list)
 
 
 class VerifyRequest(BaseModel):

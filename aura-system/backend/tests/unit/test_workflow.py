@@ -3,8 +3,9 @@ Unit Tests for LangGraph Workflow Skeleton & Bounded Loop Safety
 """
 
 import pytest
+from typing import Any
 from app.core.state import create_initial_state
-from app.graph.workflow import build_aura_graph
+from app.graph.workflow import build_aura_graph, _get_val
 
 
 def test_workflow_execution():
@@ -16,9 +17,13 @@ def test_workflow_execution():
 
     final_state = graph.invoke(initial_state)
 
-    assert len(final_state["claims"]) > 0
-    assert final_state["reliability"] is not None
-    assert final_state["iteration"] <= 2
+    claims = _get_val(final_state, "claims", [])
+    reliability = _get_val(final_state, "reliability")
+    iteration = _get_val(final_state, "iteration", 0)
+
+    assert len(claims) > 0
+    assert reliability is not None
+    assert iteration <= 2
 
 
 def test_iteration_cap_enforcement():
@@ -30,9 +35,10 @@ def test_iteration_cap_enforcement():
     )
 
     final_state = graph.invoke(initial_state)
+    iteration = _get_val(final_state, "iteration", 0)
 
     # Must terminate within max_iterations
-    assert final_state["iteration"] <= 2
+    assert iteration <= 2
 
 
 def test_zero_evidence_short_circuit():
@@ -44,9 +50,11 @@ def test_zero_evidence_short_circuit():
     )
 
     final_state = graph.invoke(initial_state)
+    unresolved = _get_val(final_state, "unresolved_claims", [])
+    verifications = _get_val(final_state, "verifications", {})
 
-    assert len(final_state["unresolved_claims"]) > 0
-    for claim_id in final_state["unresolved_claims"]:
-        verification = final_state["verifications"].get(claim_id)
+    assert len(unresolved) > 0
+    for claim_id in unresolved:
+        verification = verifications.get(claim_id)
         assert verification is not None
         assert verification.verdict == "insufficient_evidence"
