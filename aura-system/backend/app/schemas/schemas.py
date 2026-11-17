@@ -3,15 +3,27 @@ Shared data contracts for AURA pipeline as specified in AGENTS.md and Architectu
 Frozen by Dev 4 for Week 1 foundation.
 """
 
-from typing import Literal, Optional, List, Dict, Tuple
+from typing import Literal, Optional, List, Dict, Any, Tuple, Union
 from pydantic import BaseModel, Field
 
 
+import hashlib
+
+ClaimType = Literal["factual-atomic", "factual-compound", "citation", "subjective", "unverifiable"]
+
+
+def generate_claim_id(text: str, index: int = 0) -> str:
+    """Generate a canonical, deterministic claim_id based on text span and index."""
+    digest = hashlib.md5(f"{text}_{index}".encode("utf-8")).hexdigest()[:8]
+    return f"claim_{digest}"
+
+
 class Claim(BaseModel):
+
     id: str = Field(description="Canonical claim identifier, e.g., claim_a1b2c3d4e5f6")
     text: str = Field(description="Verbatim text span extracted from original text")
-    type: Literal["factual-atomic", "factual-compound", "citation", "subjective", "unverifiable"]
-    char_span: Tuple[int, int] = Field(default=(0, 0), description="Span offset (start_char, end_char) in original text")
+    type: ClaimType
+    char_span: tuple[int, int] = Field(default=(0, 0), description="Span offset (start_char, end_char) in original text")
     depends_on: List[str] = Field(default_factory=list, description="IDs of parent claims if decomposed")
 
     @property
@@ -65,6 +77,8 @@ class EditItem(BaseModel):
 class AuraState(BaseModel):
     mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
     original_text: str
+    query: Optional[str] = None
+    candidate_text: Optional[str] = None
     claims: List[Claim] = Field(default_factory=list)
     evidence: Dict[str, List[Evidence]] = Field(default_factory=dict)
     verifications: Dict[str, VerificationResult] = Field(default_factory=dict)
@@ -74,7 +88,8 @@ class AuraState(BaseModel):
     trace_id: str = ""
     unresolved_claims: List[str] = Field(default_factory=list)
     refined_text: Optional[str] = None
-    edits: List[EditItem] = Field(default_factory=list)
+    edits: List[Union[EditItem, Dict[str, Any]]] = Field(default_factory=list)
+    final_response: Optional[Dict[str, Any]] = None
 
 
 class VerifyRequest(BaseModel):
@@ -87,3 +102,184 @@ class VerifyResponse(BaseModel):
     status: str
     reliability: Optional[ReliabilityReport]
     state: AuraState
+
+
+DomainProfile = Literal["general", "academic", "legal", "financial", "healthcare", "regulatory"]
+
+
+class DocumentIngestRequest(BaseModel):
+    title: str = Field(description="Title of document or regulatory filing")
+    domain: DomainProfile = Field(default="general", description="Target domain for compliance rules")
+    content: str = Field(description="Raw text or formatted text of document")
+    source_trust_tier: int = Field(default=1, ge=1, le=3, description="1=Primary/Curated, 2=Secondary, 3=Unvetted")
+    metadata: Dict[str, str] = Field(default_factory=dict, description="Custom document metadata tags")
+
+
+class DocumentIngestResponse(BaseModel):
+    doc_id: str
+    title: str
+    domain: DomainProfile
+    total_chunks: int
+    source_trust_tier: int
+    status: str
+    timestamp: str
+
+
+class AuditReportRequest(BaseModel):
+    document_text: str = Field(description="High-stakes report or document content to audit")
+    domain: DomainProfile = Field(default="general")
+    title: Optional[str] = Field(default="Untitled High-Stakes Audit Report")
+    mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
+
+
+class ComplianceAuditReport(BaseModel):
+    trace_id: str
+    document_title: str
+    domain: DomainProfile
+    overall_score: float
+    bucket: Literal["reliable", "borderline", "unreliable", "unresolved"]
+    total_claims: int
+    reliable_claims_count: int
+    borderline_claims_count: int
+    unreliable_claims_count: int
+    claims_breakdown: List[Dict]
+    audit_hash: str
+    timestamp: str
+
+
+class AuditExportRequest(BaseModel):
+    trace_id: str
+    format: Literal["json", "markdown"] = "json"
+
+
+class AuditExportResponse(BaseModel):
+    trace_id: str
+    format: Literal["json", "markdown"]
+    audit_certificate_hash: str
+    certificate_content: str
+    timestamp: str
+
+
+class LinkIngestRequest(BaseModel):
+    url: str = Field(description="Web URL or regulatory reference link to ingest")
+    title: Optional[str] = Field(default=None, description="Optional title for link resource")
+    domain: DomainProfile = Field(default="general")
+    source_trust_tier: int = Field(default=1, ge=1, le=3)
+
+
+class DocumentListItem(BaseModel):
+    doc_id: str
+    title: str
+    domain: DomainProfile
+    total_chunks: int
+    source_trust_tier: int
+    status: str = "INDEXED"
+    created_at: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class DocumentListResponse(BaseModel):
+    total: int
+    documents: List[DocumentListItem]
+
+
+class DeleteDocumentResponse(BaseModel):
+    doc_id: str
+    status: str
+    message: str
+
+
+class SyncCampusDocsResponse(BaseModel):
+    status: str
+    synced_count: int
+    documents: List[str]
+
+
+class AuditReportListItem(BaseModel):
+    trace_id: str
+    document_title: str
+    domain: DomainProfile
+    overall_score: float
+    bucket: str
+    total_claims: int
+    reliable_claims_count: int
+    unreliable_claims_count: int
+    timestamp: str
+    audit_hash: str
+
+
+class AuditReportsListResponse(BaseModel):
+    total: int
+    reports: List[AuditReportListItem]
+
+
+class CampusMetricsResponse(BaseModel):
+    total_audits: int
+    overall_reliability_rate: float
+    total_claims_analyzed: int
+    contradictions_intercepted: int
+    ground_truth_documents_active: int
+    academic_audits_count: int
+
+
+
+# --- Agent Configuration Models ---
+
+class OrchestratorConfig(BaseModel):
+    max_iterations: int = Field(default=2, ge=1, le=10)
+    mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
+    audit_store_persist: bool = True
+
+
+class PlannerConfig(BaseModel):
+    granularity: Literal["atomic", "clause-level", "table-level"] = "clause-level"
+    model_name: str = Field(default="gemini-1.5-pro")
+
+
+class RetrievalConfig(BaseModel):
+    min_similarity: float = Field(default=0.75, ge=0.0, le=1.0)
+    top_k: int = Field(default=5, ge=1, le=20)
+    graph_max_depth: int = Field(default=2, ge=1, le=5)
+    source_trust_tier_min: int = Field(default=1, ge=1, le=3)
+
+
+class FactAgentConfig(BaseModel):
+    temperature: float = Field(default=0.0, ge=0.0, le=1.0)
+    strictly_evidence_bound: bool = True
+    model_name: str = Field(default="gemini-1.5-pro")
+
+
+class CitationAgentConfig(BaseModel):
+    entailment_strictness: Literal["strict_passage", "topic_relevance"] = "strict_passage"
+    unresolvable_as_invalid: bool = True
+
+
+class LogicAgentConfig(BaseModel):
+    numeric_date_tolerance: float = Field(default=0.0, ge=0.0, le=0.1)
+    strict_contradiction_override: bool = True
+
+
+class EvaluatorConfig(BaseModel):
+    weight_fact: float = Field(default=0.5, ge=0.0, le=1.0)
+    weight_citation: float = Field(default=0.2, ge=0.0, le=1.0)
+    weight_contradiction: float = Field(default=0.3, ge=0.0, le=1.0)
+    threshold_reliable: float = Field(default=0.75, ge=0.0, le=1.0)
+    threshold_borderline: float = Field(default=0.50, ge=0.0, le=1.0)
+
+
+class SelfRepairConfig(BaseModel):
+    hedging_strategy: Literal["explicit_uncertainty_note", "evidence_rewrite"] = "explicit_uncertainty_note"
+    max_repairs: int = Field(default=2, ge=1, le=5)
+
+
+class PipelineConfig(BaseModel):
+    orchestrator: OrchestratorConfig = Field(default_factory=OrchestratorConfig)
+    planner: PlannerConfig = Field(default_factory=PlannerConfig)
+    retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
+    fact_agent: FactAgentConfig = Field(default_factory=FactAgentConfig)
+    citation_agent: CitationAgentConfig = Field(default_factory=CitationAgentConfig)
+    logic_agent: LogicAgentConfig = Field(default_factory=LogicAgentConfig)
+    evaluator: EvaluatorConfig = Field(default_factory=EvaluatorConfig)
+    self_repair: SelfRepairConfig = Field(default_factory=SelfRepairConfig)
+
+

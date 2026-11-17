@@ -55,6 +55,6 @@ def test_zero_evidence_short_circuit():
 
     assert len(unresolved) > 0
     for claim_id in unresolved:
-        verification = verifications.get(claim_id)
+        verification = verifications.get(claim_id) or verifications.get(f"{claim_id}_fact")
         assert verification is not None
         assert verification.verdict == "insufficient_evidence"

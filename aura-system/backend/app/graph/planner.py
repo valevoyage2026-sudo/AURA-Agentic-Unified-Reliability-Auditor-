@@ -1,109 +1,286 @@
 """
-Claim Decomposition Agent (Planner)
-Extracts atomic, typed claims with exact verbatim character spans from text.
+Claim Decomposition / Planner Agent for AURA pipeline.
+Converts raw LLM response text into typed Claim objects with verbatim character spans.
+Enforces guardrails and taxonomy rules from AGENTS.md §2 and Architecture.md §3.3.
 """
 
+import hashlib
 import re
-import uuid
-import logging
-from typing import List, Optional
-from app.schemas import Claim
-
-logger = logging.getLogger(__name__)
+from typing import List, Tuple
+from app.schemas.schemas import Claim, ClaimType
 
 
-class ClaimPlanner:
+# Heuristic Regex Patterns for Taxonomy Classification
+ABBREVIATIONS_AND_ORDINALS = re.compile(
+    r'^(?:'
+    r'\d{1,3}'                             # Ordinal numbers: 1, 2, 10, 100
+    r'|[A-Za-z]'                           # Single letters: A, b, C
+    r'|[ivxIVX]{1,4}'                      # Roman numerals: i, ii, iii, iv, v, vi, IX
+    r'|Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|eg|ie|fig|no|vol|pp|etc|al|St' # Common abbreviations
+    r')$',
+    re.IGNORECASE
+)
+
+CITATION_PATTERNS = [
+    re.compile(r'\baccording to\b', re.IGNORECASE),
+    re.compile(r'\bsource\s*:', re.IGNORECASE),
+    re.compile(r'\bcited by\b', re.IGNORECASE),
+    re.compile(r'\bper\s+\[', re.IGNORECASE),
+    re.compile(r'\b(?:as\s+)?described in\b', re.IGNORECASE),
+    re.compile(r'\[[A-Za-z0-9_\-\.\s]+\]'),  # e.g., [Smith et al., 2021] or [1]
+    re.compile(r'https?://\S+'),
+    re.compile(r'\b(?:et al\.|paper|report|study|journal|article|docs|documentation)\b', re.IGNORECASE),
+]
+
+SUBJECTIVE_PATTERNS = [
+    re.compile(r'\bi think\b', re.IGNORECASE),
+    re.compile(r'\bi believe\b', re.IGNORECASE),
+    re.compile(r'\bin my opinion\b', re.IGNORECASE),
+    re.compile(r'\bin our opinion\b', re.IGNORECASE),
+    re.compile(r'\bmy view\b', re.IGNORECASE),
+    re.compile(r'\bthe best\b', re.IGNORECASE),
+    re.compile(r'\bthe worst\b', re.IGNORECASE),
+    re.compile(r'\bbeautiful\b', re.IGNORECASE),
+    re.compile(r'\bexcellent\b', re.IGNORECASE),
+    re.compile(r'\bterrible\b', re.IGNORECASE),
+    re.compile(r'\bawesome\b', re.IGNORECASE),
+    re.compile(r'\bhorrible\b', re.IGNORECASE),
+    re.compile(r'\bgreatest\b', re.IGNORECASE),
+    re.compile(r'\bfavorite\b', re.IGNORECASE),
+    re.compile(r'\bshould be\b', re.IGNORECASE),
+]
+
+UNVERIFIABLE_PATTERNS = [
+    re.compile(r'\bwill (?:solve|end|destroy|save|cure|\w+)\b.*\bby 20\d{2}\b', re.IGNORECASE),
+    re.compile(r'\b(?:in the future|by 20\d{2}|might eventually)\b', re.IGNORECASE),
+    re.compile(r'\bunknowable\b', re.IGNORECASE),
+    re.compile(r'\bimpossible to (?:verify|know|prove)\b', re.IGNORECASE),
+    re.compile(r'\bintrospective state\b', re.IGNORECASE),
+]
+
+
+def _generate_claim_id(text_span: str, start: int, end: int) -> str:
+    """Generates a deterministic canonical claim ID based on content and span offset."""
+    raw_key = f"{start}:{end}:{text_span}"
+    digest = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:10]
+    return f"claim_{digest}"
+
+
+def classify_claim_type(claim_text: str) -> ClaimType:
     """
-    Decomposes LLM text into atomic, typed claims while ensuring verbatim span matching.
+    Classifies claim text into one of the 5 taxonomy types:
+    - factual-atomic
+    - factual-compound
+    - citation
+    - subjective
+    - unverifiable
     """
+    # 1. Check Citation
+    for pattern in CITATION_PATTERNS:
+        if pattern.search(claim_text):
+            return "citation"
 
-    def decompose(self, text: str) -> List[Claim]:
-        """
-        Decomposes the input text into a list of typed Claim objects.
-        Guarantees verbatim character span offsets.
-        """
-        if not text or not text.strip():
-            return []
+    # 2. Check Subjective / Opinion
+    for pattern in SUBJECTIVE_PATTERNS:
+        if pattern.search(claim_text):
+            return "subjective"
 
-        try:
-            claims = self._rule_based_decomposition(text)
-            if not claims:
-                claims = [self._fallback_claim(text)]
-            return claims
-        except Exception as e:
-            logger.warning(f"Decomposition failed with error {e}, applying fallback claim.")
-            return [self._fallback_claim(text)]
+    # 3. Check Unverifiable
+    for pattern in UNVERIFIABLE_PATTERNS:
+        if pattern.search(claim_text):
+            return "unverifiable"
 
-    def _rule_based_decomposition(self, text: str) -> List[Claim]:
-        """
-        Rule-based heuristic claim extraction that extracts exact sentence/clause spans,
-        classifies their taxonomy, and records exact start_char and end_char.
-        """
+    # 4. Factual Compound vs Factual Atomic
+    # Heuristic: Conjunctions connecting multiple clauses (e.g. ' and ', ' while ')
+    if re.search(r'\b(?:and|while|whereas|as well as)\b', claim_text, re.IGNORECASE) and len(claim_text.split()) > 12:
+        return "factual-compound"
+
+    return "factual-atomic"
+
+
+def _get_preceding_word(text: str, pos: int) -> str:
+    """Gets the word immediately preceding position `pos` in `text`."""
+    sub = text[:pos]
+    match = re.search(r'([A-Za-z0-9]+)\s*$', sub)
+    return match.group(1) if match else ""
+
+
+def _is_abbreviation_or_ordinal(prefix_word: str) -> bool:
+    """Checks if the word immediately preceding a delimiter is a bullet ordinal or abbreviation."""
+    cleaned = prefix_word.strip()
+    return bool(ABBREVIATIONS_AND_ORDINALS.match(cleaned))
+
+
+def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
+    """
+    Extracts candidate sentence/clause spans while strictly preserving verbatim substring offsets.
+    Guarantees text[start:end] == span_text for every returned span.
+    Handles ordinal prefixes (1., 2.), bullet points, decimals, citation clauses, and standard abbreviations.
+    """
+    if not text:
+        return []
+
+    # 1. Sentence boundary extraction ignoring abbreviations and ordinal prefixes
+    curr_start = 0
+    n = len(text)
+    boundary_pattern = re.compile(r'[.!?]+(?=\s+|\n|$)', re.DOTALL)
+    sentence_spans: List[Tuple[int, int, str]] = []
+
+    for match in boundary_pattern.finditer(text):
+        punc_start, punc_end = match.span()
+        preceding_word = _get_preceding_word(text, punc_start)
+
+        # Skip splitting if punctuation follows an ordinal prefix (1., 2.) or abbreviation
+        if punc_end < n and _is_abbreviation_or_ordinal(preceding_word):
+            continue
+
+        raw_span = text[curr_start:punc_end]
+        l_stripped = raw_span.lstrip()
+        if l_stripped:
+            leading_offset = len(raw_span) - len(l_stripped)
+            real_start = curr_start + leading_offset
+            r_stripped = l_stripped.rstrip()
+            real_end = real_start + len(r_stripped)
+
+            span_str = text[real_start:real_end]
+            if span_str:
+                sentence_spans.append((real_start, real_end, span_str))
+
+        curr_start = punc_end
+
+    # Capture remaining tail if text doesn't end with sentence punctuation
+    if curr_start < n:
+        raw_span = text[curr_start:n]
+        l_stripped = raw_span.lstrip()
+        if l_stripped:
+            leading_offset = len(raw_span) - len(l_stripped)
+            real_start = curr_start + leading_offset
+            r_stripped = l_stripped.rstrip()
+            real_end = real_start + len(r_stripped)
+
+            span_str = text[real_start:real_end]
+            if span_str:
+                sentence_spans.append((real_start, real_end, span_str))
+
+    # 2. Check each sentence for citation prefix splitting, e.g., "According to X, Y"
+    spans: List[Tuple[int, int, str]] = []
+    for s_start, s_end, s_text in sentence_spans:
+        citation_prefix_match = re.match(
+            r'^((?:According to|Per|As reported by|Source:)\s+[^,]+,\s*)(.+)$',
+            s_text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if citation_prefix_match:
+            p1_text = citation_prefix_match.group(1)
+            p2_text = citation_prefix_match.group(2)
+            spans.append((s_start, s_start + len(p1_text), p1_text))
+            spans.append((s_start + len(p1_text), s_end, p2_text))
+        else:
+            spans.append((s_start, s_end, s_text))
+
+    return spans
+
+
+def decompose_claims(text: str) -> List[Claim]:
+    """
+    Primary entry point for Planner claim decomposition.
+    Splits input text into atomic/compound typed Claim objects with exact character spans.
+
+    Guarantees:
+    - Every claim.text == text[start:end]
+    - Empty/whitespace/malformed input falls back safely to 1 factual-compound claim covering full text
+    - Bullet ordinal prefixes (1., 2.) and non-alphabetic fragments are not parsed as standalone claims
+    - Claim IDs are deterministic
+    """
+    # Fallback for empty or whitespace-only input
+    if not text or not text.strip():
+        full_span = (0, len(text))
+        claim_id = _generate_claim_id(text, 0, len(text))
+        return [
+            Claim(
+                id=claim_id,
+                text=text,
+                type="factual-compound",
+                char_span=full_span,
+                depends_on=[]
+            )
+        ]
+
+    try:
+        raw_spans = _extract_raw_spans(text)
+
         claims: List[Claim] = []
-        # Split into sentence-like spans with character positions
-        sentence_matches = list(re.finditer(r"[^.!?\n]+[.!?\n]*", text))
-        
-        claim_counter = 1
+        for start, end, span_text in raw_spans:
+            # Double-check invariant: text[start:end] MUST equal span_text
+            assert text[start:end] == span_text, f"Span mismatch: text[{start}:{end}] != '{span_text}'"
 
-        for match in sentence_matches:
-            span_text = match.group(0).strip()
-            if not span_text or len(span_text) < 3:
+            # Filter out non-claim spans lacking sufficient alphabetic content (e.g. "2.", "---", "(a)")
+            if len(re.findall(r'[a-zA-Z]', span_text)) < 2:
                 continue
 
-            start_char = match.start() + match.group(0).find(span_text)
-            end_char = start_char + len(span_text)
-
-            # Assert verbatim matching
-            assert text[start_char:end_char] == span_text, "Span mismatch in verbatim claim extraction"
-
-            claim_type = self._classify_claim_type(span_text)
-            
-            claim_id = f"claim_{claim_counter:03d}"
-            claim_counter += 1
+            claim_type = classify_claim_type(span_text)
+            claim_id = _generate_claim_id(span_text, start, end)
 
             claims.append(
                 Claim(
                     id=claim_id,
                     text=span_text,
-                    type=claim_type,  # type: ignore
-                    char_span=(start_char, end_char),
-                    depends_on=[],
+                    type=claim_type,
+                    char_span=(start, end),
+                    depends_on=[]
                 )
             )
 
+        # Fallback if parsing returned no valid claims
+        if not claims:
+            full_span = (0, len(text))
+            claim_id = _generate_claim_id(text, 0, len(text))
+            return [
+                Claim(
+                    id=claim_id,
+                    text=text,
+                    type="factual-compound",
+                    char_span=full_span,
+                    depends_on=[]
+                )
+            ]
+
         return claims
 
-    def _classify_claim_type(self, span_text: str) -> str:
-        """
-        Classifies span into taxonomy types:
-        - citation
-        - subjective
-        - unverifiable
-        - factual-compound
-        - factual-atomic
-        """
-        lower = span_text.lower()
+    except Exception:
+        # Robust fallback on unexpected errors during parsing
+        full_span = (0, len(text))
+        claim_id = _generate_claim_id(text, 0, len(text))
+        return [
+            Claim(
+                id=claim_id,
+                text=text,
+                type="factual-compound",
+                char_span=full_span,
+                depends_on=[]
+            )
+        ]
 
-        # Check for citation
-        if re.search(r"according to|cited in|source:|\[\d+\]|http[s]?://", lower):
-            return "citation"
 
-        # Check for subjective/opinion
-        if re.search(r"\b(i think|i believe|in my opinion|best|worst|beautiful|amazing|should|ought to)\b", lower):
-            return "subjective"
+def get_verifiable_claims(claims: List[Claim]) -> List[Claim]:
+    """
+    Helper to filter out subjective and unverifiable claims from the verification routing table.
+    Per AGENTS.md §2 & Architecture.md §3.3.
+    """
+    return [c for c in claims if c.type in ("factual-atomic", "factual-compound", "citation")]
 
-        # Check for unverifiable (e.g. future predictions)
-        if re.search(r"\b(will happen|by 2050|in the future|predict|might eventually)\b", lower):
-            return "unverifiable"
 
-        # Check for compound factual claims (multiple clauses connected by conjunctions)
-        if re.search(r"\b(and|because|leading to|resulting in|caused by)\b", lower) and len(span_text.split()) > 10:
-            return "factual-compound"
+class ClaimPlanner:
+    """
+    Backward-compatible wrapper for ClaimPlanner.
+    """
 
-        return "factual-atomic"
+    def decompose(self, text: str) -> List[Claim]:
+        if not text or not text.strip():
+            return []
+        return decompose_claims(text)
 
     def _fallback_claim(self, text: str) -> Claim:
-        """Fallback claim wrapping entire text on parse failure or edge cases."""
         clean_text = text.strip()
         start = text.find(clean_text) if clean_text in text else 0
         end = start + len(clean_text)
@@ -114,11 +291,3 @@ class ClaimPlanner:
             char_span=(start, end),
             depends_on=[],
         )
-
-
-def get_verifiable_claims(claims: List[Claim]) -> List[Claim]:
-    """
-    Helper to filter out subjective and unverifiable claims from the verification routing table.
-    Per AGENTS.md §2 & Architecture.md §3.3.
-    """
-    return [c for c in claims if c.type in ("factual-atomic", "factual-compound", "citation")]
