@@ -6,7 +6,7 @@ Contains deterministic and LLM-dependent helper functions used by verification a
 import re
 import json
 import logging
-from typing import List, Dict, Tuple, Optional, Literal, Any
+from typing import List, Dict, Tuple, Optional, Literal, Any, Sequence
 from app.schemas.schemas import Claim, Evidence, VerificationResult, ReliabilityReport
 from app.core.llm import llm_client
 
@@ -272,7 +272,7 @@ def detect_logical_conflict(claim_a: str, claim_b: str) -> bool:
 
 # --- Aggregation Skills ---
 
-def renormalize_weights(available_agents: List[str], base_weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+def renormalize_weights(available_agents: Sequence[str], base_weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
     """
     Adjusts agent weighting when one agent's result is missing so the weights always sum to 1.0.
     """
@@ -309,7 +309,7 @@ def aggregate_verdicts(
     if not verifications:
         return ReliabilityReport(score=0.0, bucket="unresolved", contributing_agents=[])
 
-    contributing_agents = sorted(list(set(v.agent for v in verifications)))
+    contributing_agents: List[str] = sorted({str(v.agent) for v in verifications})
     
     # Rule 1: Invalid citation check
     for v in verifications:
