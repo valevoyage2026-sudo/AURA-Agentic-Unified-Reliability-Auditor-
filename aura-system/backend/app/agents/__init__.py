@@ -13,6 +13,7 @@ from app.agents.response_generator import ResponseGenerator
 from app.agents.generator_agent import DraftGeneratorAgent
 from app.agents.skills import (
     check_entailment,
+    rerank_evidence_bge,
     check_citation_exists,
     detect_numeric_date_conflict,
     detect_logical_conflict,
@@ -30,6 +31,7 @@ __all__ = [
     "ResponseGenerator",
     "DraftGeneratorAgent",
     "check_entailment",
+    "rerank_evidence_bge",
     "check_citation_exists",
     "detect_numeric_date_conflict",
     "detect_logical_conflict",
