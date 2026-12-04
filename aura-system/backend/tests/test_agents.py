@@ -3,13 +3,20 @@ Comprehensive Unit Tests for Dev 3: Verification Agents & Evaluator Agent.
 Tests guardrails, deterministic precedence rules, and skills contracts without external LLM API calls.
 """
 
+from unittest.mock import patch, MagicMock
 import pytest
 from app.schemas.schemas import Claim, Evidence, VerificationResult, ReliabilityReport
 from app.agents.fact_agent import FactVerificationAgent
 from app.agents.citation_agent import CitationVerificationAgent
 from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
-from app.agents.skills import renormalize_weights, aggregate_verdicts, detect_numeric_date_conflict, detect_logical_conflict
+from app.agents.skills import (
+    renormalize_weights,
+    aggregate_verdicts,
+    detect_numeric_date_conflict,
+    detect_logical_conflict,
+    rerank_evidence_bge,
+)
 
 
 # --- Fact Verification Agent Tests ---
@@ -284,3 +291,211 @@ def test_renormalize_weights():
     assert "citation" not in weights
     assert weights["fact"] > 0
     assert weights["contradiction"] > 0
+
+
+# --- BGE Cross-Encoder Borderline Reranking Tests (DEV3-R2) ---
+
+def _sample_borderline_evidence():
+    return [
+        Evidence(
+            source_id="doc_low",
+            text="General campus overview without specific dates.",
+            retrieval_method="vector",
+            confidence=0.52,
+            source_trust_tier=2,
+            last_verified="2026-01-01T00:00:00Z",
+        ),
+        Evidence(
+            source_id="doc_high",
+            text="The Fall 2025 add/drop deadline is September 12, 2025.",
+            retrieval_method="graph",
+            confidence=0.58,
+            source_trust_tier=1,
+            last_verified="2026-01-15T00:00:00Z",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("boundary_conf", [0.45, 0.65])
+def test_fact_agent_reranks_at_inclusive_boundaries(boundary_conf):
+    """Both inclusive bounds (0.45 and 0.65) must trigger BGE reranking and re-assessment."""
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_rerank_bound",
+        text="The Fall 2025 add/drop deadline is September 12, 2025.",
+        type="factual-atomic",
+        char_span=(0, 56),
+    )
+    evidence = _sample_borderline_evidence()
+    reranked_order = [evidence[1], evidence[0]]
+
+    with patch("app.agents.fact_agent.check_entailment") as mock_entail, \
+         patch("app.agents.fact_agent.rerank_evidence_bge", return_value=reranked_order) as mock_rerank:
+        mock_entail.side_effect = [
+            ("insufficient_evidence", boundary_conf, ["doc_low", "doc_high"], "Borderline initial pass."),
+            ("supported", 0.88, ["doc_high"], "Supported after rerank."),
+        ]
+
+        result = agent.run(claim, evidence)
+
+    mock_rerank.assert_called_once_with(claim.text, evidence)
+    assert mock_entail.call_count == 2
+    assert mock_entail.call_args_list[1][0][1] == reranked_order
+    assert result.verdict == "supported"
+    assert result.confidence == 0.88
+    assert result.evidence_refs == ["doc_high"]
+    assert "doc_high" in result.rationale
+
+
+@pytest.mark.parametrize("outside_conf", [0.44, 0.66])
+def test_fact_agent_skips_reranker_outside_band(outside_conf):
+    """Confidence scores outside [0.45, 0.65] must stay on the fast path without loading reranker."""
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_fast_path",
+        text="AURA uses Qdrant for vector retrieval.",
+        type="factual-atomic",
+        char_span=(0, 38),
+    )
+    evidence = _sample_borderline_evidence()
+    expected_verdict = "supported" if outside_conf > 0.65 else "insufficient_evidence"
+
+    with patch("app.agents.fact_agent.check_entailment", return_value=(expected_verdict, outside_conf, ["doc_low"], "Fast path")) as mock_entail, \
+         patch("app.agents.fact_agent.rerank_evidence_bge") as mock_rerank:
+        result = agent.run(claim, evidence)
+
+    mock_entail.assert_called_once_with(claim.text, evidence)
+    mock_rerank.assert_not_called()
+    assert result.verdict == expected_verdict
+    assert result.confidence == outside_conf
+    assert result.evidence_refs == ["doc_low"]
+
+
+def test_fact_agent_empty_evidence_skips_reranker():
+    """Empty evidence must return insufficient_evidence immediately and never invoke reranker."""
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_empty_ev",
+        text="Unverified claim with no evidence.",
+        type="factual-atomic",
+        char_span=(0, 34),
+    )
+
+    with patch("app.agents.fact_agent.rerank_evidence_bge") as mock_rerank:
+        result = agent.run(claim, [])
+
+    mock_rerank.assert_not_called()
+    assert result.verdict == "insufficient_evidence"
+    assert result.confidence == 0.0
+    assert result.evidence_refs == []
+    assert rerank_evidence_bge(claim.text, []) == []
+
+
+def test_fact_agent_retains_original_result_when_reranker_unavailable():
+    """If the optional BGE reranker fails to load or errors, retain the initial entailment result."""
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_rerank_fail",
+        text="The Fall 2025 add/drop deadline is September 12, 2025.",
+        type="factual-atomic",
+        char_span=(0, 56),
+    )
+    evidence = _sample_borderline_evidence()
+
+    with patch("app.agents.fact_agent.check_entailment", return_value=("insufficient_evidence", 0.55, ["doc_low"], "Initial borderline verdict")) as mock_entail, \
+         patch("app.agents.skills._load_bge_reranker", side_effect=RuntimeError("BGE model unavailable")):
+        result = agent.run(claim, evidence)
+
+    mock_entail.assert_called_once_with(claim.text, evidence)
+    assert result.verdict == "insufficient_evidence"
+    assert result.confidence == 0.55
+    assert result.evidence_refs == ["doc_low"]
+    assert "doc_low" in result.rationale
+
+
+def test_rerank_evidence_bge_preserves_metadata_and_does_not_set_verdict():
+    """Reranker ranks only existing passages, preserves source IDs/metadata, and never forces a verdict."""
+    evidence = _sample_borderline_evidence()
+    fake_reranker = MagicMock()
+    # Give doc_high (index 1) a higher score than doc_low (index 0)
+    fake_reranker.rerank.return_value = [0.12, 0.94]
+
+    with patch("app.agents.skills._load_bge_reranker", return_value=fake_reranker):
+        ranked = rerank_evidence_bge("Fall 2025 add/drop deadline", evidence)
+
+    assert [e.source_id for e in ranked] == ["doc_high", "doc_low"]
+    assert ranked[0].retrieval_method == "graph"
+    assert ranked[0].source_trust_tier == 1
+    assert ranked[0].last_verified == "2026-01-15T00:00:00Z"
+    assert ranked[0].confidence == 0.58  # original retrieval confidence preserved
+
+    # Even with high reranker scores, final verdict comes strictly from check_entailment
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_no_direct_verdict",
+        text="Fall 2025 add/drop deadline",
+        type="factual-atomic",
+        char_span=(0, 27),
+    )
+    with patch("app.agents.fact_agent.check_entailment") as mock_entail, \
+         patch("app.agents.skills._load_bge_reranker", return_value=fake_reranker):
+        mock_entail.side_effect = [
+            ("insufficient_evidence", 0.50, ["doc_low", "doc_high"], "Initial pass"),
+            ("insufficient_evidence", 0.40, ["doc_high"], "Still neutral after entailment check"),
+        ]
+        result = agent.run(claim, evidence)
+
+    assert result.verdict == "insufficient_evidence"
+    assert result.evidence_refs == ["doc_high"]
+    assert "doc_high" in result.rationale
+
+
+def test_fact_agent_skips_second_entailment_when_rerank_order_unchanged():
+    """If reranking leaves the complete evidence list unchanged in order, avoid redundant second entailment call."""
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_same_order",
+        text="The Fall 2025 add/drop deadline is September 12, 2025.",
+        type="factual-atomic",
+        char_span=(0, 56),
+    )
+    evidence = _sample_borderline_evidence()
+
+    with patch("app.agents.fact_agent.check_entailment", return_value=("insufficient_evidence", 0.55, ["doc_low", "doc_high"], "Borderline")) as mock_entail, \
+         patch("app.agents.fact_agent.rerank_evidence_bge", return_value=list(evidence)) as mock_rerank:
+        result = agent.run(claim, evidence)
+
+    mock_rerank.assert_called_once_with(claim.text, evidence)
+    mock_entail.assert_called_once_with(claim.text, evidence)
+    assert result.verdict == "insufficient_evidence"
+    assert result.confidence == 0.55
+    assert result.evidence_refs == ["doc_low", "doc_high"]
+
+
+def test_fact_agent_second_pass_order_refs_and_contradiction_guardrail():
+    """Second entailment pass receives reranked order, preserves contradiction verdict, and matches evidence_refs."""
+    agent = FactVerificationAgent()
+    claim = Claim(
+        id="claim_second_pass_contradict",
+        text="The Fall 2025 add/drop deadline is October 1, 2025.",
+        type="factual-atomic",
+        char_span=(0, 52),
+    )
+    evidence = _sample_borderline_evidence()
+    reranked_order = [evidence[1], evidence[0]]
+
+    with patch("app.agents.fact_agent.check_entailment") as mock_entail, \
+         patch("app.agents.fact_agent.rerank_evidence_bge", return_value=reranked_order):
+        mock_entail.side_effect = [
+            ("insufficient_evidence", 0.52, ["doc_low", "doc_high"], "Initial borderline"),
+            ("contradicted", 0.85, ["doc_high"], "Claim contradicts date in doc_high"),
+        ]
+        result = agent.run(claim, evidence)
+
+    assert mock_entail.call_count == 2
+    assert mock_entail.call_args_list[0][0][1] == evidence
+    assert mock_entail.call_args_list[1][0][1] == reranked_order
+    assert result.verdict == "contradicted"
+    assert result.confidence == 0.85
+    assert result.evidence_refs == ["doc_high"]
+    assert "doc_high" in result.rationale

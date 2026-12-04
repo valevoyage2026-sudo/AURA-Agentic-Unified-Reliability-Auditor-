@@ -36,6 +36,11 @@ Each skill below lists: what it does, its call signature, what it must guarantee
 - **Guarantees:** Returns one of exactly `{entails, contradicts, neutral}` plus confidence — no free-text verdicts that downstream code would need to parse.
 - **Does not:** Decide the final claim verdict — entailment is one input to that decision, not the decision itself.
 
+### `rerank_evidence_bge(claim_text, evidence_passages, model_name, top_k)`
+- **Does:** Lazy-loads a local BGE cross-encoder (`BAAI/bge-reranker-base`) off the fast path and reorders existing retrieved `Evidence` passages for borderline entailment confidence scores (`0.45 <= confidence <= 0.65`).
+- **Guarantees:** Ranks only existing retrieved passages, preserves all `source_id` and metadata fields untouched, and raises/falls back cleanly so callers retain the original verification result if the optional model is unavailable or fails.
+- **Does not:** Fetch new evidence, mutate trust tiers, or directly set a `supported` or `contradicted` verdict from the reranker score.
+
 ### `check_citation_exists(source_ref)`
 - **Does:** Verifies a cited source is resolvable (fetchable/indexed), distinct from whether its content supports the claim.
 - **Guarantees:** Distinguishes `not_found` (source doesn't exist / fabricated) from `unreachable` (transient fetch failure) — these must route to different verdicts (`invalid` vs. `n/a`, per `AGENTS.md §5`).

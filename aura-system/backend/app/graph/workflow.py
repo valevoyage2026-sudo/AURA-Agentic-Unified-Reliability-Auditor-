@@ -34,6 +34,13 @@ except ImportError:
             return {"evidence": [], "partial_retrieval": True}
 
 
+def _get_val(state: Any, key: str, default: Any = None) -> Any:
+    """Helper to read property from either dict/TypedDict or Pydantic BaseModel."""
+    if isinstance(state, dict):
+        return state.get(key, default)
+    return getattr(state, key, default)
+
+
 def generate_candidate_node(state: AuraState) -> Dict[str, Any]:
     """
     Generate Candidate Node (Architecture.md §3.1).
@@ -102,6 +109,7 @@ def short_circuit_node(state: AuraState) -> Dict[str, Any]:
     Marks all claims as insufficient_evidence and overall reliability as unresolved.
     """
     verification_map: Dict[str, VerificationResult] = {}
+    unresolved_ids = []
     for claim in state.claims:
         key = f"{claim.id}_fact"
         verification_map[key] = VerificationResult(
@@ -112,6 +120,7 @@ def short_circuit_node(state: AuraState) -> Dict[str, Any]:
             evidence_refs=[],
             rationale="Zero evidence retrieved across all sources (short-circuit)."
         )
+        unresolved_ids.append(claim.id)
 
     report = ReliabilityReport(
         score=0.0,
@@ -120,7 +129,8 @@ def short_circuit_node(state: AuraState) -> Dict[str, Any]:
     )
     return {
         "verifications": verification_map,
-        "reliability": report
+        "reliability": report,
+        "unresolved_claims": unresolved_ids,
     }
 
 
@@ -259,3 +269,8 @@ workflow.add_edge("response", END)
 
 # Compiled LangGraph state machine
 app_graph = workflow.compile()
+
+
+def build_aura_graph():
+    """Backward compatibility accessor for app_graph."""
+    return app_graph

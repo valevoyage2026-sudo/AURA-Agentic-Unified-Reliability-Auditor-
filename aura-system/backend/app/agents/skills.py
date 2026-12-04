@@ -5,9 +5,14 @@ Contains deterministic and LLM-dependent helper functions used by verification a
 
 import re
 import json
-from typing import List, Dict, Tuple, Optional, Literal
+import logging
+from typing import List, Dict, Tuple, Optional, Literal, Any, Sequence
 from app.schemas.schemas import Claim, Evidence, VerificationResult, ReliabilityReport
 from app.core.llm import llm_client
+
+logger = logging.getLogger(__name__)
+
+_BGE_RERANKER_CACHE: Dict[str, Any] = {}
 
 
 # --- Verification Skills ---
@@ -89,6 +94,88 @@ def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tupl
         return "supported", round(avg_conf, 2), refs, f"Claim supported by evidence in {', '.join(refs)}"
 
     return "insufficient_evidence", 0.3, evidence_refs, f"Retrieved evidence in {', '.join(evidence_refs)} is neutral or insufficient to verify claim."
+
+
+def _load_bge_reranker(model_name: str = "BAAI/bge-reranker-base") -> Any:
+    """
+    Lazy-loads a local BGE cross-encoder reranker.
+    Kept off the fast path and only invoked when explicitly requested.
+    """
+    if model_name in _BGE_RERANKER_CACHE:
+        return _BGE_RERANKER_CACHE[model_name]
+
+    errors: List[str] = []
+
+    try:
+        from fastembed.rerank.cross_encoder import TextCrossEncoder  # type: ignore
+
+        model = TextCrossEncoder(model_name=model_name)
+        _BGE_RERANKER_CACHE[model_name] = model
+        return model
+    except Exception as exc:
+        errors.append(f"fastembed: {exc}")
+
+    try:
+        from sentence_transformers import CrossEncoder  # type: ignore
+
+        model = CrossEncoder(model_name)
+        _BGE_RERANKER_CACHE[model_name] = model
+        return model
+    except Exception as exc:
+        errors.append(f"sentence_transformers: {exc}")
+
+    raise RuntimeError(f"BGE cross-encoder '{model_name}' unavailable ({'; '.join(errors)})")
+
+
+def _score_pairs_with_reranker(reranker: Any, claim_text: str, docs: List[str]) -> List[float]:
+    """
+    Scores (claim_text, document) pairs using either FastEmbed TextCrossEncoder
+    or sentence-transformers CrossEncoder interfaces.
+    """
+    if hasattr(reranker, "rerank"):
+        scores = [float(s) for s in reranker.rerank(claim_text, docs)]
+    elif hasattr(reranker, "predict"):
+        pairs = [(claim_text, doc) for doc in docs]
+        scores = [float(s) for s in reranker.predict(pairs)]
+    else:
+        raise RuntimeError("Loaded reranker does not implement rerank() or predict().")
+
+    if len(scores) != len(docs):
+        raise RuntimeError(f"Reranker returned {len(scores)} scores for {len(docs)} passages.")
+
+    return scores
+
+
+def rerank_evidence_bge(
+    claim_text: str,
+    evidence_passages: List[Evidence],
+    model_name: str = "BAAI/bge-reranker-base",
+    top_k: Optional[int] = None,
+) -> List[Evidence]:
+    """
+    Reranks existing retrieved Evidence passages against claim_text using a local
+    BGE cross-encoder. Preserves all source_id and metadata fields on each Evidence.
+    Does not set verification verdicts directly.
+    """
+    if not evidence_passages:
+        return []
+
+    reranker = _load_bge_reranker(model_name=model_name)
+    docs = [ev.text for ev in evidence_passages]
+    scores = _score_pairs_with_reranker(reranker, claim_text, docs)
+
+    ranked = [
+        ev
+        for _, ev in sorted(
+            zip(scores, evidence_passages),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+    ]
+
+    if top_k is not None and top_k > 0:
+        return ranked[:top_k]
+    return ranked
 
 
 def check_citation_exists(source_ref: str, evidence_passages: List[Evidence]) -> Tuple[Literal["supported", "weak_attribution", "invalid", "n/a"], float, List[str], str]:
@@ -185,7 +272,7 @@ def detect_logical_conflict(claim_a: str, claim_b: str) -> bool:
 
 # --- Aggregation Skills ---
 
-def renormalize_weights(available_agents: List[str], base_weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+def renormalize_weights(available_agents: Sequence[str], base_weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
     """
     Adjusts agent weighting when one agent's result is missing so the weights always sum to 1.0.
     """
@@ -204,7 +291,10 @@ def renormalize_weights(available_agents: List[str], base_weights: Optional[Dict
     return {agent: round(w / total, 4) for agent, w in present_weights.items()}
 
 
-def aggregate_verdicts(verifications: List[VerificationResult]) -> ReliabilityReport:
+def aggregate_verdicts(
+    verifications: List[VerificationResult],
+    base_weights: Optional[Dict[str, float]] = None,
+) -> ReliabilityReport:
     """
     Deterministic Evaluator aggregation logic as defined in Architecture.md and AGENTS.md §7.
     Precedence Rules (Fixed Order):
@@ -219,7 +309,7 @@ def aggregate_verdicts(verifications: List[VerificationResult]) -> ReliabilityRe
     if not verifications:
         return ReliabilityReport(score=0.0, bucket="unresolved", contributing_agents=[])
 
-    contributing_agents = sorted(list(set(v.agent for v in verifications)))
+    contributing_agents: List[str] = sorted({str(v.agent) for v in verifications})
     
     # Rule 1: Invalid citation check
     for v in verifications:
@@ -246,7 +336,7 @@ def aggregate_verdicts(verifications: List[VerificationResult]) -> ReliabilityRe
         "invalid": 0.0
     }
     
-    agent_weights = renormalize_weights(contributing_agents)
+    agent_weights = renormalize_weights(contributing_agents, base_weights=base_weights)
     
     agent_scores: Dict[str, List[float]] = {}
     for v in verifications:

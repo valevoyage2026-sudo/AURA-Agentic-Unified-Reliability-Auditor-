@@ -51,7 +51,8 @@ SUBJECTIVE_PATTERNS = [
 ]
 
 UNVERIFIABLE_PATTERNS = [
-    re.compile(r'\bwill (?:solve|end|destroy|save|cure)\b.*\bby 20\d{2}\b', re.IGNORECASE),
+    re.compile(r'\bwill (?:solve|end|destroy|save|cure|\w+)\b.*\bby 20\d{2}\b', re.IGNORECASE),
+    re.compile(r'\b(?:in the future|by 20\d{2}|might eventually)\b', re.IGNORECASE),
     re.compile(r'\bunknowable\b', re.IGNORECASE),
     re.compile(r'\bimpossible to (?:verify|know|prove)\b', re.IGNORECASE),
     re.compile(r'\bintrospective state\b', re.IGNORECASE),
@@ -114,30 +115,16 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
     """
     Extracts candidate sentence/clause spans while strictly preserving verbatim substring offsets.
     Guarantees text[start:end] == span_text for every returned span.
-    Handles ordinal prefixes (1., 2.), bullet points, decimals, and standard abbreviations.
+    Handles ordinal prefixes (1., 2.), bullet points, decimals, citation clauses, and standard abbreviations.
     """
     if not text:
         return []
 
-    spans: List[Tuple[int, int, str]] = []
-
-    # 1. Check for explicit citation prefix splitting, e.g., "According to X, Y"
-    citation_prefix_match = re.match(
-        r'^((?:According to|Per|As reported by|Source:)\s+[^,]+,\s*)(.+)$',
-        text,
-        re.IGNORECASE | re.DOTALL,
-    )
-    if citation_prefix_match:
-        p1_text = citation_prefix_match.group(1)
-        p2_text = citation_prefix_match.group(2)
-        spans.append((0, len(p1_text), p1_text))
-        spans.append((len(p1_text), len(text), p2_text))
-        return spans
-
-    # 2. Sentence boundary extraction ignoring abbreviations and ordinal prefixes
+    # 1. Sentence boundary extraction ignoring abbreviations and ordinal prefixes
     curr_start = 0
     n = len(text)
     boundary_pattern = re.compile(r'[.!?]+(?=\s+|\n|$)', re.DOTALL)
+    sentence_spans: List[Tuple[int, int, str]] = []
 
     for match in boundary_pattern.finditer(text):
         punc_start, punc_end = match.span()
@@ -157,7 +144,7 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
 
             span_str = text[real_start:real_end]
             if span_str:
-                spans.append((real_start, real_end, span_str))
+                sentence_spans.append((real_start, real_end, span_str))
 
         curr_start = punc_end
 
@@ -173,7 +160,23 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
 
             span_str = text[real_start:real_end]
             if span_str:
-                spans.append((real_start, real_end, span_str))
+                sentence_spans.append((real_start, real_end, span_str))
+
+    # 2. Check each sentence for citation prefix splitting, e.g., "According to X, Y"
+    spans: List[Tuple[int, int, str]] = []
+    for s_start, s_end, s_text in sentence_spans:
+        citation_prefix_match = re.match(
+            r'^((?:According to|Per|As reported by|Source:)\s+[^,]+,\s*)(.+)$',
+            s_text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if citation_prefix_match:
+            p1_text = citation_prefix_match.group(1)
+            p2_text = citation_prefix_match.group(2)
+            spans.append((s_start, s_start + len(p1_text), p1_text))
+            spans.append((s_start + len(p1_text), s_end, p2_text))
+        else:
+            spans.append((s_start, s_end, s_text))
 
     return spans
 
@@ -258,3 +261,33 @@ def decompose_claims(text: str) -> List[Claim]:
             )
         ]
 
+
+def get_verifiable_claims(claims: List[Claim]) -> List[Claim]:
+    """
+    Helper to filter out subjective and unverifiable claims from the verification routing table.
+    Per AGENTS.md §2 & Architecture.md §3.3.
+    """
+    return [c for c in claims if c.type in ("factual-atomic", "factual-compound", "citation")]
+
+
+class ClaimPlanner:
+    """
+    Backward-compatible wrapper for ClaimPlanner.
+    """
+
+    def decompose(self, text: str) -> List[Claim]:
+        if not text or not text.strip():
+            return []
+        return decompose_claims(text)
+
+    def _fallback_claim(self, text: str) -> Claim:
+        clean_text = text.strip()
+        start = text.find(clean_text) if clean_text in text else 0
+        end = start + len(clean_text)
+        return Claim(
+            id="claim_001",
+            text=clean_text,
+            type="factual-compound",
+            char_span=(start, end),
+            depends_on=[],
+        )
