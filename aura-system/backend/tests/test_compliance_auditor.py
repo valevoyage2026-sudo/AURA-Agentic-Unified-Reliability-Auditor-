@@ -295,4 +295,34 @@ def test_campus_audit_history_and_metrics():
     assert m["ground_truth_documents_active"] >= 1
 
 
+def test_export_compliance_audit_certificate_pdf_with_qr():
+    """Test POST /v1/audit/export supports downloadable PDF with QR while keeping JSON and Markdown working."""
+    audit_req = AuditReportRequest(
+        title="Registrar Compliance Audit",
+        domain="academic",
+        document_text="The Fall 2025 add/drop deadline is September 12, 2025.",
+    )
+    report = compliance_service.audit_report(audit_req)
+
+    # 1. PDF export
+    r_pdf = client.post("/v1/audit/export", json={"trace_id": report.trace_id, "format": "pdf"})
+    assert r_pdf.status_code == 200
+    assert r_pdf.headers["content-type"].startswith("application/pdf")
+    assert f"aura_audit_certificate_{report.trace_id}.pdf" in r_pdf.headers["content-disposition"]
+    assert r_pdf.headers["x-aura-audit-hash"] == report.audit_hash
+    assert r_pdf.content.startswith(b"%PDF-")
+    assert len(r_pdf.content) > 500
+
+    # 2. JSON and Markdown exports still work
+    r_json = client.post("/v1/audit/export", json={"trace_id": report.trace_id, "format": "json"})
+    assert r_json.status_code == 200
+    assert r_json.json()["format"] == "json"
+    assert r_json.json()["audit_certificate_hash"] == report.audit_hash
+
+    r_md = client.post("/v1/audit/export", json={"trace_id": report.trace_id, "format": "markdown"})
+    assert r_md.status_code == 200
+    assert r_md.json()["format"] == "markdown"
+    assert report.audit_hash in r_md.json()["certificate_content"]
+
+
 

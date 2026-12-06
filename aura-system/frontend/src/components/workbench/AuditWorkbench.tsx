@@ -311,6 +311,7 @@ export const AuditWorkbench: React.FC = () => {
   const [auditReport, setAuditReport] = useState<AuditReportData | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [exportedCert, setExportedCert] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Interaction State
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
@@ -521,8 +522,9 @@ export const AuditWorkbench: React.FC = () => {
     }
   };
 
-  const handleExportCertificate = async (format: 'json' | 'markdown') => {
+  const handleExportCertificate = async (format: 'json' | 'markdown' | 'pdf') => {
     if (!auditReport) return;
+    if (format === 'pdf') setExportingPdf(true);
     try {
       const res = await safeFetch('/v1/audit/export', {
         method: 'POST',
@@ -532,6 +534,22 @@ export const AuditWorkbench: React.FC = () => {
           format,
         }),
       });
+      if (!res.ok) {
+        throw new Error(`Export failed with status ${res.status}`);
+      }
+
+      if (format === 'pdf') {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `aura_audit_certificate_${auditReport.trace_id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setNotification({ message: 'Exported PDF compliance certificate.', type: 'success' });
+        return;
+      }
+
       const data = await res.json();
       setExportedCert(data.certificate_content);
 
@@ -541,9 +559,12 @@ export const AuditWorkbench: React.FC = () => {
       a.href = url;
       a.download = `AURA_Compliance_Certificate_${auditReport.trace_id}.${format === 'json' ? 'json' : 'md'}`;
       a.click();
+      URL.revokeObjectURL(url);
       setNotification({ message: `Exported ${format.toUpperCase()} compliance certificate.`, type: 'success' });
     } catch {
       setNotification({ message: 'Error exporting compliance certificate.', type: 'error' });
+    } finally {
+      if (format === 'pdf') setExportingPdf(false);
     }
   };
 
@@ -1383,6 +1404,14 @@ export const AuditWorkbench: React.FC = () => {
                     title="Export Markdown Certificate"
                   >
                     <Download className="w-3 h-3 text-slate-500" /> Markdown
+                  </button>
+                  <button
+                    onClick={() => handleExportCertificate('pdf')}
+                    disabled={exportingPdf}
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Download PDF Certificate with QR Code"
+                  >
+                    <Download className="w-3 h-3 text-slate-500" /> {exportingPdf ? 'Exporting...' : 'Download PDF'}
                   </button>
                 </div>
               </div>

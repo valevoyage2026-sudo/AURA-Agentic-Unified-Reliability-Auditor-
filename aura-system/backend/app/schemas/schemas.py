@@ -149,12 +149,12 @@ class ComplianceAuditReport(BaseModel):
 
 class AuditExportRequest(BaseModel):
     trace_id: str
-    format: Literal["json", "markdown"] = "json"
+    format: Literal["json", "markdown", "pdf"] = "json"
 
 
 class AuditExportResponse(BaseModel):
     trace_id: str
-    format: Literal["json", "markdown"]
+    format: Literal["json", "markdown", "pdf"]
     audit_certificate_hash: str
     certificate_content: str
     timestamp: str

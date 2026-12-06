@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status, Response
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.schemas import (
     DocumentIngestRequest,
@@ -105,7 +105,17 @@ def generate_audit_report(req: AuditReportRequest):
 
 @app.post("/v1/audit/export", response_model=AuditExportResponse)
 def export_audit_certificate(req: AuditExportRequest):
-    """Exports a cryptographically signed compliance audit certificate (JSON or Markdown)."""
+    """Exports a cryptographically signed compliance audit certificate (JSON, Markdown, or PDF with QR)."""
+    if req.format == "pdf":
+        pdf_bytes, cert_hash = compliance_service.export_audit_certificate_pdf(req)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="aura_audit_certificate_{req.trace_id}.pdf"',
+                "X-AURA-Audit-Hash": cert_hash,
+            },
+        )
     return compliance_service.export_audit_certificate(req)
 
 

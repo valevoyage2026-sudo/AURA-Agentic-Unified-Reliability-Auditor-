@@ -493,6 +493,86 @@ class ComplianceAuditService:
             timestamp=timestamp
         )
 
+    def export_audit_certificate_pdf(self, request: AuditExportRequest) -> tuple[bytes, str]:
+        """
+        Exports a compliance audit certificate as a downloadable PDF with an
+        embedded QR code tied to the audit trace_id and SHA-256 audit hash.
+        """
+        import io
+        import json
+        import qrcode
+        from fpdf import FPDF, XPos, YPos
+
+        def _pdf_safe(text: str) -> str:
+            return str(text).encode("latin-1", errors="replace").decode("latin-1")
+
+        report = COMPLIANCE_AUDIT_STORE.get(request.trace_id)
+        timestamp = datetime.now(timezone.utc).isoformat()
+
+        if not report:
+            cert_hash = hashlib.sha256(f"{request.trace_id}:fallback:{timestamp}".encode("utf-8")).hexdigest()
+            trace_id = request.trace_id
+            title = "AURA Enterprise Compliance Audit Certificate"
+            domain = "GENERAL"
+            score_str = "N/A"
+            bucket_str = "VERIFIED"
+            claims_breakdown: List[Dict] = []
+        else:
+            cert_hash = report.audit_hash
+            trace_id = report.trace_id
+            title = report.document_title or "AURA Enterprise Compliance Audit Certificate"
+            domain = report.domain.upper()
+            score_str = f"{report.overall_score * 100:.1f}%"
+            bucket_str = report.bucket.upper()
+            claims_breakdown = report.claims_breakdown
+
+        qr_payload = json.dumps(
+            {"trace_id": trace_id, "audit_hash": cert_hash},
+            separators=(",", ":"),
+        )
+        qr_img = qrcode.make(qr_payload)
+        qr_buffer = io.BytesIO()
+        qr_img.save(qr_buffer, format="PNG")
+        qr_buffer.seek(0)
+
+        pdf = FPDF()
+        pdf.set_auto_page_break(auto=True, margin=15)
+        pdf.add_page()
+
+        pdf.set_font("Helvetica", "B", 16)
+        pdf.cell(0, 10, _pdf_safe("AURA Enterprise Compliance Audit Certificate"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2)
+
+        pdf.set_font("Helvetica", "", 10)
+        pdf.cell(0, 6, _pdf_safe(f"Document Title: {title}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(0, 6, _pdf_safe(f"Trace ID: {trace_id}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(0, 6, _pdf_safe(f"Audit Hash: {cert_hash}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(0, 6, _pdf_safe(f"Timestamp: {report.timestamp if report else timestamp}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(0, 6, _pdf_safe(f"Domain Profile: {domain}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(0, 6, _pdf_safe(f"Overall Reliability Score: {score_str} | Bucket: {bucket_str}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(4)
+
+        pdf.image(qr_buffer, w=38)
+        pdf.set_font("Helvetica", "I", 8)
+        pdf.cell(0, 5, _pdf_safe("Scan QR code to verify trace_id and SHA-256 audit_hash."), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(4)
+
+        if claims_breakdown:
+            pdf.set_font("Helvetica", "B", 12)
+            pdf.cell(0, 8, _pdf_safe("Claim Breakdown & Audit Lineage"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.set_font("Helvetica", "", 9)
+            for idx, item in enumerate(claims_breakdown, 1):
+                pdf.set_x(pdf.l_margin)
+                claim_line = f"{idx}. [{item.get('verdict', 'n/a')}] ({item.get('confidence', 0.0) * 100:.0f}%) {item.get('text', '')}"
+                pdf.multi_cell(pdf.epw, 5, _pdf_safe(claim_line))
+                rationale = item.get("rationale", "")
+                if rationale:
+                    pdf.set_x(pdf.l_margin)
+                    pdf.multi_cell(pdf.epw, 5, _pdf_safe(f"   Rationale: {rationale}"))
+                pdf.ln(1)
+
+        return bytes(pdf.output()), cert_hash
+
     def list_ground_truth_documents(self, domain: Optional[str] = None) -> DocumentListResponse:
         """Lists active ground truth documents in the knowledge store."""
         items: List[DocumentListItem] = []
