@@ -1,5 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
+  AuditProgressPanel,
+  AuditProgressState,
+} from './AuditProgressPanel';
+import {
   ShieldCheck,
   FileText,
   UploadCloud,
@@ -312,6 +316,7 @@ export const AuditWorkbench: React.FC = () => {
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [exportedCert, setExportedCert] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [liveProgress] = useState<AuditProgressState | null>(null);
 
   // Interaction State
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
@@ -1385,6 +1390,11 @@ export const AuditWorkbench: React.FC = () => {
             <div className={`p-5 rounded-lg border flex flex-col gap-3 ${
               isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5] shadow-xs'
             }`}>
+              {/* Live Progress Panel (shown only when a stream is connected) */}
+              {liveProgress && (
+                <AuditProgressPanel progress={liveProgress} isDark={isDark} />
+              )}
+
               {/* Header with Export */}
               <div className="flex items-center justify-between pb-2 border-b border-[#F0EBE0] dark:border-navy-800">
                 <span className="text-xs font-bold text-navy-900 dark:text-slate-100 uppercase tracking-wider">
