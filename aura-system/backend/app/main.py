@@ -1,7 +1,11 @@
-from typing import Optional
+import json
+import uuid
+from typing import AsyncIterator, Optional
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from app.schemas.schemas import (
+    AuraState,
     DocumentIngestRequest,
     DocumentIngestResponse,
     DocumentListItem,
@@ -17,8 +21,11 @@ from app.schemas.schemas import (
     AuditExportResponse,
     LinkIngestRequest,
     PipelineConfig,
-    DomainProfile
+    DomainProfile,
+    VerifyRequest,
 )
+from app.core.config import settings
+from app.orchestrator.graph import stream_aura_events
 from app.core.compliance_service import compliance_service
 from app.core.auth import (
     require_knowledge_admin,
@@ -219,6 +226,42 @@ def get_campus_metrics(
 ):
     """Officer-only: Returns aggregated campus compliance metrics."""
     return compliance_service.get_campus_metrics()
+
+
+@app.post("/v1/verify/stream")
+async def stream_verify(req: VerifyRequest):
+    """
+    Asynchronous Server-Sent Events (SSE) endpoint streaming live AURA pipeline
+    stage and claim-level progress events (DEV1-R1).
+    """
+    if not req.text or not req.text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Input text cannot be empty.",
+        )
+
+    trace_id = f"trace_{uuid.uuid4().hex[:12]}"
+    initial_state = AuraState(
+        mode=req.mode,
+        original_text=req.text,
+        max_iterations=settings.MAX_ITERATIONS,
+        trace_id=trace_id,
+    )
+
+    async def event_generator() -> AsyncIterator[str]:
+        async for event in stream_aura_events(initial_state):
+            event_name = event.get("stage", "stage_update")
+            yield f"event: {event_name}\ndata: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-AURA-Trace-Id": trace_id,
+        },
+    )
 
 
 # Mount legacy and core verification router at the end to ensure literal path routes take precedence

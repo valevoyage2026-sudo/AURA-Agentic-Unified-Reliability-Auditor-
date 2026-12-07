@@ -7,7 +7,7 @@ Implements:
 Enforces guardrails from AGENTS.md §1, §4, §5, §6, §8, §9 and Architecture.md §3.1.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Union
 from langgraph.graph import StateGraph, START, END
 
 from app.schemas.schemas import AuraState, Claim, Evidence, VerificationResult, ReliabilityReport
@@ -274,3 +274,116 @@ app_graph = workflow.compile()
 def build_aura_graph():
     """Backward compatibility accessor for app_graph."""
     return app_graph
+
+
+NODE_TO_STAGE: Dict[str, str] = {
+    "generate_candidate": "planning",
+    "plan": "planning",
+    "retrieve": "retrieving",
+    "short_circuit": "evaluating",
+    "verify": "verifying",
+    "evaluate": "evaluating",
+    "repair": "repairing",
+    "response": "completed",
+}
+
+
+def _serialize_stage_update(node_name: str, update: Any) -> Dict[str, Any]:
+    """Serialize a LangGraph node update into a JSON-safe stage/claim payload."""
+    if not isinstance(update, dict):
+        return {}
+
+    payload: Dict[str, Any] = {}
+    if "claims" in update and update["claims"] is not None:
+        payload["claims"] = [
+            {
+                "id": _get_val(c, "id"),
+                "text": _get_val(c, "text"),
+                "type": _get_val(c, "type"),
+            }
+            for c in update["claims"]
+        ]
+    if "evidence" in update and isinstance(update["evidence"], dict):
+        payload["evidence_counts"] = {
+            cid: len(evs) for cid, evs in update["evidence"].items()
+        }
+    if "verifications" in update and isinstance(update["verifications"], dict):
+        payload["verifications"] = {
+            key: {
+                "claim_id": _get_val(res, "claim_id"),
+                "agent": _get_val(res, "agent"),
+                "verdict": _get_val(res, "verdict"),
+                "confidence": _get_val(res, "confidence"),
+            }
+            for key, res in update["verifications"].items()
+        }
+    if "reliability" in update and update["reliability"] is not None:
+        rel = update["reliability"]
+        payload["reliability"] = {
+            "score": _get_val(rel, "score"),
+            "bucket": _get_val(rel, "bucket"),
+        }
+    if "edits" in update and update["edits"] is not None:
+        payload["edits_count"] = len(update["edits"])
+    if "final_response" in update and update["final_response"] is not None:
+        payload["final_response"] = update["final_response"]
+    if "iteration" in update and update["iteration"] is not None:
+        payload["iteration"] = update["iteration"]
+
+    return payload
+
+
+async def stream_aura_events(
+    initial_state: Union[AuraState, Dict[str, Any]],
+    graph: Any = None,
+) -> AsyncIterator[Dict[str, Any]]:
+    """
+    Asynchronous streaming state generator (DEV1-R1).
+    Yields structured stage/claim progress events across:
+    planning, retrieving, verifying, evaluating, repairing, completed.
+    """
+    target_graph = graph or app_graph
+    trace_id = _get_val(initial_state, "trace_id", "")
+    iteration = _get_val(initial_state, "iteration", 0)
+    emitted_completed = False
+
+    if hasattr(target_graph, "astream"):
+        async for chunk in target_graph.astream(initial_state, stream_mode="updates"):
+            if not isinstance(chunk, dict):
+                continue
+            for node_name, update in chunk.items():
+                stage = NODE_TO_STAGE.get(node_name, node_name)
+                if isinstance(update, dict) and "iteration" in update:
+                    iteration = update["iteration"]
+                data = _serialize_stage_update(node_name, update)
+                if stage == "completed":
+                    emitted_completed = True
+                yield {
+                    "event": "completed" if stage == "completed" else "stage_update",
+                    "stage": stage,
+                    "node": node_name,
+                    "trace_id": trace_id,
+                    "iteration": iteration,
+                    "data": data,
+                }
+    else:
+        final_state = target_graph.invoke(initial_state)
+        yield {
+            "event": "completed",
+            "stage": "completed",
+            "node": "response",
+            "trace_id": trace_id,
+            "iteration": _get_val(final_state, "iteration", iteration),
+            "data": _serialize_stage_update("response", final_state),
+        }
+        emitted_completed = True
+
+    if not emitted_completed:
+        yield {
+            "event": "completed",
+            "stage": "completed",
+            "node": "response",
+            "trace_id": trace_id,
+            "iteration": iteration,
+            "data": {},
+        }
