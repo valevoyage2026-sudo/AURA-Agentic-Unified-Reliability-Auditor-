@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   AuditProgressPanel,
   AuditProgressState,
+  createInitialAuditProgressState,
+  reduceAuditProgressEvent,
 } from './AuditProgressPanel';
 import {
   ShieldCheck,
@@ -316,7 +318,7 @@ export const AuditWorkbench: React.FC = () => {
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [exportedCert, setExportedCert] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [liveProgress] = useState<AuditProgressState | null>(null);
+  const [liveProgress, setLiveProgress] = useState<AuditProgressState | null>(null);
 
   // Interaction State
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
@@ -443,8 +445,10 @@ export const AuditWorkbench: React.FC = () => {
     formData.append('file', file);
     formData.append('domain', domain);
 
+    setLiveProgress(createInitialAuditProgressState());
+
     try {
-      const res = await safeFetch('/v1/documents/verify_upload', {
+      const res = await safeFetch('/v1/documents/verify_upload/stream', {
         method: 'POST',
         body: formData,
       });
@@ -452,8 +456,81 @@ export const AuditWorkbench: React.FC = () => {
       if (!res.ok) {
         throw new Error(`Upload audit failed with status ${res.status}`);
       }
+      if (!res.body) {
+        throw new Error('Streaming response body is unavailable.');
+      }
 
-      const data: AuditReportData = await res.json();
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let completedReport: AuditReportData | null = null;
+      let streamFailedMessage: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          const lines = frame.split('\n');
+          let eventName = 'message';
+          let dataLine = '';
+          for (const line of lines) {
+            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+            if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+          }
+          if (!dataLine) continue;
+
+          const payload = JSON.parse(dataLine);
+          if (eventName === 'planning' || eventName === 'verifying') {
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'stage_update',
+                stageId: eventName,
+                label: eventName === 'planning' ? 'Planning Claims' : 'Verifying Claims',
+                status: payload.status ?? 'active',
+                detail: payload.detail,
+              }),
+            );
+          } else if (eventName === 'claim_update') {
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'claim_update',
+                claimId: payload.claim_id,
+                text: payload.text,
+                status: payload.verdict ?? 'verifying',
+              }),
+            );
+          } else if (eventName === 'completed' && payload.report) {
+            completedReport = payload.report as AuditReportData;
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'completed',
+              }),
+            );
+          } else if (eventName === 'failed') {
+            streamFailedMessage = payload.error || 'Audit stream failed.';
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'failed',
+                errorMessage: streamFailedMessage!,
+              }),
+            );
+          }
+        }
+      }
+
+      if (streamFailedMessage) {
+        throw new Error(streamFailedMessage);
+      }
+      if (!completedReport) {
+        throw new Error('Audit stream disconnected before completing.');
+      }
+
+      const data = completedReport;
       setAuditReport(data);
       setDocTitle(data.document_title || `Audit: ${file.name}`);
       if (data.claims_breakdown && data.claims_breakdown.length > 0) {
@@ -464,8 +541,17 @@ export const AuditWorkbench: React.FC = () => {
         message: `Audited "${file.name}": ${data.total_claims} claims evaluated (${(data.overall_score * 100).toFixed(0)}% Reliable). Strictly verified without ground-truth contamination.`,
         type: 'success',
       });
-    } catch {
-      setNotification({ message: 'Error verifying document. Verify backend is running on port 8000.', type: 'error' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error verifying document. Verify backend is running on port 8000.';
+      setLiveProgress((prev) =>
+        prev
+          ? reduceAuditProgressEvent(prev, {
+              kind: 'failed',
+              errorMessage: msg,
+            })
+          : prev,
+      );
+      setNotification({ message: msg, type: 'error' });
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
