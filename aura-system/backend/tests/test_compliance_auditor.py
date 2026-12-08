@@ -325,4 +325,86 @@ def test_export_compliance_audit_certificate_pdf_with_qr():
     assert report.audit_hash in r_md.json()["certificate_content"]
 
 
+def test_verify_upload_stream_emits_progress_before_final_report():
+    """Test POST /v1/documents/verify_upload/stream emits progress events before completed report."""
+    import json
+
+    sample_text = b"The Fall 2025 add/drop deadline is September 12, 2025."
+    res = client.post(
+        "/v1/documents/verify_upload/stream",
+        headers={"X-AURA-Role": "user"},
+        data={"domain": "academic"},
+        files={"file": ("sample_petition.txt", sample_text, "text/plain")},
+    )
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/event-stream")
+
+    events = []
+    for frame in res.text.strip().split("\n\n"):
+        event_name = None
+        data_line = ""
+        for line in frame.splitlines():
+            if line.startswith("event:"):
+                event_name = line.split(":", 1)[1].strip()
+            elif line.startswith("data:"):
+                data_line += line.split(":", 1)[1].strip()
+        if event_name and data_line:
+            events.append((event_name, json.loads(data_line)))
+
+    event_names = [name for name, _ in events]
+    assert "planning" in event_names
+    assert "verifying" in event_names
+    assert "claim_update" in event_names
+    assert event_names[-1] == "completed"
+
+    completed_idx = event_names.index("completed")
+    assert event_names.index("planning") < completed_idx
+    assert event_names.index("verifying") < completed_idx
+    assert event_names.index("claim_update") < completed_idx
+
+    final_report = events[-1][1]["report"]
+    assert final_report["trace_id"]
+    assert final_report["audit_hash"]
+    assert final_report["total_claims"] >= 1
+
+
+def test_verify_upload_stream_emits_claim_update_before_audit_finishes():
+    """Timing-aware test: first claim_update is emitted while remaining claims are still auditing."""
+    import json
+    import time
+    from unittest.mock import patch
+
+    timestamps = {}
+    orig_verify = compliance_service.verify_uploaded_document
+
+    def wrapped_verify(*args, **kwargs):
+        on_claim = kwargs.get("on_claim_verified")
+
+        def timed_on_claim(item):
+            timestamps.setdefault("first_claim_emitted_at", time.perf_counter())
+            if on_claim:
+                on_claim(item)
+
+        kwargs["on_claim_verified"] = timed_on_claim
+        res = orig_verify(*args, **kwargs)
+        timestamps["audit_finished_at"] = time.perf_counter()
+        return res
+
+    sample_text = b"The Fall 2025 add/drop deadline is September 12, 2025. CS 201 requires CS 101."
+    with patch.object(compliance_service, "verify_uploaded_document", side_effect=wrapped_verify):
+        res = client.post(
+            "/v1/documents/verify_upload/stream",
+            headers={"X-AURA-Role": "user"},
+            data={"domain": "academic"},
+            files={"file": ("two_claims.txt", sample_text, "text/plain")},
+        )
+
+    assert res.status_code == 200
+    assert "first_claim_emitted_at" in timestamps
+    assert "audit_finished_at" in timestamps
+    assert timestamps["first_claim_emitted_at"] < timestamps["audit_finished_at"]
+    assert '"stage": "claim_update"' in res.text
+    assert '"stage": "completed"' in res.text
+
+
 

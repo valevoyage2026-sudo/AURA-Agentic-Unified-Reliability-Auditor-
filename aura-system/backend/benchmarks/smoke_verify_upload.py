@@ -82,6 +82,7 @@ def run_smoke_test(
     total_requests = users * requests_per_user
     results: List[Dict[str, Any]] = []
 
+    t_start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=users) as pool:
         futures = [
             pool.submit(_run_single_upload, base_url, file_path, domain, timeout)
@@ -89,28 +90,38 @@ def run_smoke_test(
         ]
         for fut in as_completed(futures):
             results.append(fut.result())
+    duration_s = max(time.perf_counter() - t_start, 1e-6)
 
-    latencies = sorted(r["elapsed_ms"] for r in results)
+    success_latencies = sorted(r["elapsed_ms"] for r in results if r["valid_audit"])
     errors = [r["error"] for r in results if r["error"]]
-    valid_audits = sum(1 for r in results if r["valid_audit"])
+    valid_audits = len(success_latencies)
 
-    p50 = statistics.median(latencies) if latencies else 0.0
-    p95_idx = max(0, int(len(latencies) * 0.95) - 1) if latencies else 0
-    p95 = latencies[p95_idx] if latencies else 0.0
+    def _percentile(sorted_vals: List[float], pct: float) -> float:
+        if not sorted_vals:
+            return 0.0
+        idx = max(0, min(len(sorted_vals) - 1, int(len(sorted_vals) * pct) - 1))
+        return round(sorted_vals[idx], 2)
+
+    p50 = round(statistics.median(success_latencies), 2) if success_latencies else 0.0
+    p95 = _percentile(success_latencies, 0.95)
+    p99 = _percentile(success_latencies, 0.99)
 
     return {
         "target": f"{base_url.rstrip('/')}/v1/documents/verify_upload",
         "sample_file": str(file_path),
+        "duration_s": round(duration_s, 3),
         "users": users,
         "total_requests": total_requests,
         "valid_audits": valid_audits,
         "error_count": len(errors),
         "errors": errors,
+        "throughput_rps": round(total_requests / duration_s, 2),
         "latency_ms": {
-            "min": latencies[0] if latencies else 0.0,
-            "p50": round(p50, 2),
-            "p95": round(p95, 2),
-            "max": latencies[-1] if latencies else 0.0,
+            "min": success_latencies[0] if success_latencies else 0.0,
+            "p50": p50,
+            "p95": p95,
+            "p99": p99,
+            "max": success_latencies[-1] if success_latencies else 0.0,
         },
         "results": results,
     }
@@ -136,10 +147,11 @@ def main() -> None:
     )
     print(f"Target: {summary['target']}")
     print(f"Sample: {summary['sample_file']}")
+    print(f"Duration (s): {summary['duration_s']} | Throughput (req/s): {summary['throughput_rps']}")
     print(f"Users: {summary['users']} | Requests: {summary['total_requests']}")
     print(f"Valid audits: {summary['valid_audits']}/{summary['total_requests']}")
     print(f"Errors: {summary['error_count']}")
-    print(f"Latency (ms): {summary['latency_ms']}")
+    print(f"Successful audit latency (ms): {summary['latency_ms']}")
     if summary["errors"]:
         print("Error details:", summary["errors"])
 

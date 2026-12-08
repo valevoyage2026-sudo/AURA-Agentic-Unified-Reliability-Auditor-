@@ -1,7 +1,11 @@
-from typing import Optional
+import json
+import uuid
+from typing import Optional, AsyncIterator
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from app.schemas.schemas import (
+    AuraState,
     DocumentIngestRequest,
     DocumentIngestResponse,
     DocumentListItem,
@@ -17,8 +21,11 @@ from app.schemas.schemas import (
     AuditExportResponse,
     LinkIngestRequest,
     PipelineConfig,
-    DomainProfile
+    DomainProfile,
+    VerifyRequest,
 )
+from app.core.config import settings
+from app.orchestrator.graph import stream_aura_events
 from app.core.compliance_service import compliance_service
 from app.core.auth import (
     require_knowledge_admin,
@@ -210,6 +217,81 @@ async def verify_uploaded_document(
     )
 
 
+@app.post("/v1/documents/verify_upload/stream")
+async def verify_uploaded_document_stream(
+    file: UploadFile = File(...),
+    domain: str = Form("academic"),
+    user: AuthenticatedUser = Depends(require_document_auditor),
+):
+    """
+    SSE streaming endpoint for document upload verification (DEV4-R4).
+    Audits each submission once, emits stage/claim progress events, then emits
+    the final ComplianceAuditReport.
+    """
+    import asyncio
+
+    contents = await file.read()
+    filename = file.filename or "student_document"
+    resolved_domain = domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic"
+
+    async def event_generator() -> AsyncIterator[str]:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue()
+
+        def on_claim_verified(item: dict) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, ("claim_update", item))
+
+        async def run_audit() -> None:
+            try:
+                report = await asyncio.to_thread(
+                    compliance_service.verify_uploaded_document,
+                    file_bytes=contents,
+                    filename=filename,
+                    domain=resolved_domain,
+                    on_claim_verified=on_claim_verified,
+                )
+                await queue.put(("completed", report))
+            except Exception as exc:
+                await queue.put(("failed", str(exc)))
+
+        yield f"event: planning\ndata: {json.dumps({'stage': 'planning', 'status': 'active', 'detail': f'Parsing {filename}'})}\n\n"
+        yield f"event: verifying\ndata: {json.dumps({'stage': 'verifying', 'status': 'active', 'detail': 'Auditing claims'})}\n\n"
+
+        task = asyncio.create_task(run_audit())
+        try:
+            while True:
+                kind, payload = await queue.get()
+                if kind == "claim_update":
+                    claim_evt = {
+                        "stage": "claim_update",
+                        "claim_id": payload.get("claim_id", ""),
+                        "text": payload.get("text", ""),
+                        "verdict": payload.get("verdict", "insufficient_evidence"),
+                        "confidence": payload.get("confidence", 0.0),
+                    }
+                    yield f"event: claim_update\ndata: {json.dumps(claim_evt)}\n\n"
+                elif kind == "completed":
+                    yield f"event: planning\ndata: {json.dumps({'stage': 'planning', 'status': 'completed', 'detail': f'{payload.total_claims} claims'})}\n\n"
+                    yield f"event: verifying\ndata: {json.dumps({'stage': 'verifying', 'status': 'completed', 'detail': f'{payload.total_claims} verified'})}\n\n"
+                    yield f"event: completed\ndata: {json.dumps({'stage': 'completed', 'status': 'completed', 'report': payload.model_dump()})}\n\n"
+                    break
+                elif kind == "failed":
+                    yield f"event: failed\ndata: {json.dumps({'stage': 'failed', 'status': 'failed', 'error': payload})}\n\n"
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        },
+    )
+
+
 # ==============================================================================
 # Audit History & Campus Telemetry Endpoints
 # ==============================================================================
@@ -229,6 +311,42 @@ def get_campus_metrics(
 ):
     """Officer-only: Returns aggregated campus compliance metrics."""
     return compliance_service.get_campus_metrics()
+
+
+@app.post("/v1/verify/stream")
+async def stream_verify(req: VerifyRequest):
+    """
+    Asynchronous Server-Sent Events (SSE) endpoint streaming live AURA pipeline
+    stage and claim-level progress events (DEV1-R1).
+    """
+    if not req.text or not req.text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Input text cannot be empty.",
+        )
+
+    trace_id = f"trace_{uuid.uuid4().hex[:12]}"
+    initial_state = AuraState(
+        mode=req.mode,
+        original_text=req.text,
+        max_iterations=settings.MAX_ITERATIONS,
+        trace_id=trace_id,
+    )
+
+    async def event_generator() -> AsyncIterator[str]:
+        async for event in stream_aura_events(initial_state):
+            event_name = event.get("stage", "stage_update")
+            yield f"event: {event_name}\ndata: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-AURA-Trace-Id": trace_id,
+        },
+    )
 
 
 # Mount legacy and core verification router at the end to ensure literal path routes take precedence

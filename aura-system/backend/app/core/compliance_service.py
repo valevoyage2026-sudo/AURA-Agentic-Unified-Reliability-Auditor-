@@ -8,7 +8,7 @@ import hashlib
 import uuid
 import urllib.parse
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Callable
 
 from app.schemas.schemas import (
     DomainProfile,
@@ -216,7 +216,11 @@ class ComplianceAuditService:
             timestamp=timestamp
         )
 
-    def audit_report(self, request: AuditReportRequest) -> ComplianceAuditReport:
+    def audit_report(
+        self,
+        request: AuditReportRequest,
+        on_claim_verified: Optional[Callable[[Dict], None]] = None,
+    ) -> ComplianceAuditReport:
         """
         Executes an enterprise compliance audit on a high-stakes document or report.
         """
@@ -331,7 +335,7 @@ class ComplianceAuditService:
             elif v_res.verdict in ("insufficient_evidence", "weak_attribution", "invalid"):
                 suggested_repair = f"According to initial disclosures, {claim.text.strip('.')} [Subject to external verification]."
 
-            claims_breakdown.append({
+            claim_item = {
                 "claim_id": claim.id,
                 "text": claim.text,
                 "type": claim.type,
@@ -343,7 +347,10 @@ class ComplianceAuditService:
                 "rationale": v_res.rationale,
                 "human_explanation": human_exp,
                 "suggested_repair": suggested_repair
-            })
+            }
+            claims_breakdown.append(claim_item)
+            if on_claim_verified is not None:
+                on_claim_verified(claim_item)
             
         # Run internal claim-pair contradiction checks
         for i in range(len(claims)):
@@ -649,7 +656,8 @@ class ComplianceAuditService:
         self,
         file_bytes: bytes,
         filename: str,
-        domain: DomainProfile = "academic"
+        domain: DomainProfile = "academic",
+        on_claim_verified: Optional[Callable[[Dict], None]] = None,
     ) -> ComplianceAuditReport:
         """
         Parses a document submitted for verification and audits its claims against authoritative ground truth.
@@ -683,7 +691,7 @@ class ComplianceAuditService:
             title=f"Verification: {filename}",
             mode="audit_only"
         )
-        return self.audit_report(audit_req)
+        return self.audit_report(audit_req, on_claim_verified=on_claim_verified)
 
     def list_audit_reports(self, domain: Optional[str] = None) -> AuditReportsListResponse:
         """Lists executed audit reports within the caller's authorized scope."""

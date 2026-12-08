@@ -582,3 +582,90 @@ def test_mode_audit_only_single_pass():
     assert route_after_repair(state_gen) == "to_recheck"
 
 
+# --- Dynamic Temporal Graph Expiration Tests (DEV2-R2) ---
+
+def test_graph_excludes_expired_seasonal_edges_by_ttl():
+    """Expired seasonal edges (older than edge_ttl_days) are excluded by default."""
+    from datetime import datetime, timezone
+    from app.retrieval.knowledge_graph import GraphRetriever
+
+    retriever = GraphRetriever(edge_ttl_days=180)
+    retriever.add_relation(
+        subject="Spring 2024",
+        relation="ADD_DROP_DEADLINE",
+        obj="January 26, 2024",
+        confidence=0.99,
+        source_id="calendar_spring2024_expired",
+        last_verified="2024-01-10T00:00:00Z",
+    )
+    retriever.add_relation(
+        subject="Spring 2026",
+        relation="ADD_DROP_DEADLINE",
+        obj="January 26, 2026",
+        confidence=0.99,
+        source_id="calendar_spring2026_active",
+        last_verified="2026-01-15T00:00:00Z",
+    )
+
+    ref_now = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    results = retriever.lookup(["Spring 2024", "Spring 2026"], reference_time=ref_now)
+    source_ids = [ev.source_id for ev in results]
+
+    assert "calendar_spring2024_expired" not in source_ids
+    assert "calendar_spring2026_active" in source_ids
+
+
+def test_graph_academic_term_valid_until_excludes_or_downweights():
+    """Edges past valid_until are excluded by default and down-weighted when exclude_expired_seasonal=False."""
+    from datetime import datetime, timezone
+    from app.retrieval.knowledge_graph import GraphRetriever
+
+    retriever = GraphRetriever(edge_ttl_days=180, stale_confidence_factor=0.5)
+    retriever.add_relation(
+        subject="Summer 2025",
+        relation="WITHDRAWAL_DEADLINE",
+        obj="July 15, 2025",
+        confidence=0.96,
+        source_id="calendar_summer2025_term",
+        last_verified="2025-05-01T00:00:00Z",
+        valid_until="2025-08-15T23:59:59Z",
+    )
+
+    ref_now = datetime(2025, 9, 1, tzinfo=timezone.utc)
+    excluded = retriever.lookup(["Summer 2025"], reference_time=ref_now)
+    assert all(ev.source_id != "calendar_summer2025_term" for ev in excluded)
+
+    downweighted = retriever.lookup(
+        ["Summer 2025"],
+        exclude_expired_seasonal=False,
+        reference_time=ref_now,
+    )
+    matched = [ev for ev in downweighted if ev.source_id == "calendar_summer2025_term"]
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.48
+
+
+def test_graph_downweights_stale_evergreen_edges():
+    """Stale non-seasonal edges exceeding edge_ttl_days are down-weighted rather than deleted."""
+    from datetime import datetime, timezone
+    from app.retrieval.knowledge_graph import GraphRetriever
+
+    retriever = GraphRetriever(edge_ttl_days=180, stale_confidence_factor=0.5)
+    retriever.add_relation(
+        subject="CS 499",
+        relation="PREREQUISITE_FOR",
+        obj="CS 500",
+        confidence=0.90,
+        source_id="catalog_cs499_stale",
+        last_verified="2024-01-01T00:00:00Z",
+    )
+
+    ref_now = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    results = retriever.lookup(["CS 499"], reference_time=ref_now)
+    matched = [ev for ev in results if ev.source_id == "catalog_cs499_stale"]
+
+    assert len(matched) == 1
+    assert matched[0].confidence == 0.45
+    assert matched[0].last_verified == "2024-01-01T00:00:00Z"
+
+
