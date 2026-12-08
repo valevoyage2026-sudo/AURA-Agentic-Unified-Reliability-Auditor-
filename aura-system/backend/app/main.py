@@ -1,7 +1,7 @@
 import json
 import uuid
-from typing import AsyncIterator, Optional
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status
+from typing import Optional, AsyncIterator
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from app.schemas.schemas import (
@@ -112,7 +112,17 @@ def generate_audit_report(req: AuditReportRequest):
 
 @app.post("/v1/audit/export", response_model=AuditExportResponse)
 def export_audit_certificate(req: AuditExportRequest):
-    """Exports a cryptographically signed compliance audit certificate (JSON or Markdown)."""
+    """Exports a cryptographically signed compliance audit certificate (JSON, Markdown, or PDF with QR)."""
+    if req.format == "pdf":
+        pdf_bytes, cert_hash = compliance_service.export_audit_certificate_pdf(req)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="aura_audit_certificate_{req.trace_id}.pdf"',
+                "X-AURA-Audit-Hash": cert_hash,
+            },
+        )
     return compliance_service.export_audit_certificate(req)
 
 
@@ -204,6 +214,81 @@ async def verify_uploaded_document(
         file_bytes=contents,
         filename=file.filename or "student_document",
         domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic"
+    )
+
+
+@app.post("/v1/documents/verify_upload/stream")
+async def verify_uploaded_document_stream(
+    file: UploadFile = File(...),
+    domain: str = Form("academic"),
+    user: AuthenticatedUser = Depends(require_document_auditor),
+):
+    """
+    SSE streaming endpoint for document upload verification (DEV4-R4).
+    Audits each submission once, emits stage/claim progress events, then emits
+    the final ComplianceAuditReport.
+    """
+    import asyncio
+
+    contents = await file.read()
+    filename = file.filename or "student_document"
+    resolved_domain = domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic"
+
+    async def event_generator() -> AsyncIterator[str]:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue()
+
+        def on_claim_verified(item: dict) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, ("claim_update", item))
+
+        async def run_audit() -> None:
+            try:
+                report = await asyncio.to_thread(
+                    compliance_service.verify_uploaded_document,
+                    file_bytes=contents,
+                    filename=filename,
+                    domain=resolved_domain,
+                    on_claim_verified=on_claim_verified,
+                )
+                await queue.put(("completed", report))
+            except Exception as exc:
+                await queue.put(("failed", str(exc)))
+
+        yield f"event: planning\ndata: {json.dumps({'stage': 'planning', 'status': 'active', 'detail': f'Parsing {filename}'})}\n\n"
+        yield f"event: verifying\ndata: {json.dumps({'stage': 'verifying', 'status': 'active', 'detail': 'Auditing claims'})}\n\n"
+
+        task = asyncio.create_task(run_audit())
+        try:
+            while True:
+                kind, payload = await queue.get()
+                if kind == "claim_update":
+                    claim_evt = {
+                        "stage": "claim_update",
+                        "claim_id": payload.get("claim_id", ""),
+                        "text": payload.get("text", ""),
+                        "verdict": payload.get("verdict", "insufficient_evidence"),
+                        "confidence": payload.get("confidence", 0.0),
+                    }
+                    yield f"event: claim_update\ndata: {json.dumps(claim_evt)}\n\n"
+                elif kind == "completed":
+                    yield f"event: planning\ndata: {json.dumps({'stage': 'planning', 'status': 'completed', 'detail': f'{payload.total_claims} claims'})}\n\n"
+                    yield f"event: verifying\ndata: {json.dumps({'stage': 'verifying', 'status': 'completed', 'detail': f'{payload.total_claims} verified'})}\n\n"
+                    yield f"event: completed\ndata: {json.dumps({'stage': 'completed', 'status': 'completed', 'report': payload.model_dump()})}\n\n"
+                    break
+                elif kind == "failed":
+                    yield f"event: failed\ndata: {json.dumps({'stage': 'failed', 'status': 'failed', 'error': payload})}\n\n"
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        },
     )
 
 
