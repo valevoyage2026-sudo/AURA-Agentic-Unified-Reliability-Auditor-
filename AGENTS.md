@@ -16,12 +16,13 @@ This document defines every agent in the AURA pipeline: its responsibility, inpu
 
 **Role:** Central controller. Owns `AuraState`, sequences the workflow, enforces the iteration cap, and routes based on the Evaluator's decision.
 
-- **Input:** raw user query or LLM response, `mode` flag.
+- **Input:** the submitted document, `org_id` and role from the auth token. Mode is always `audit_only` in v1 (generate-and-audit is removed).
 - **Output:** final `AuraState` including `reliability`, `claims`, and terminal routing decision.
 - **Guardrails:**
   - Must enforce `iteration <= max_iterations` before allowing any re-check loop. This is checked in code, not left to agent judgment.
   - Must not allow a claim through to Response Generator with an `unresolved` or `unreliable` verdict unless a caveat has been attached.
   - Must persist state to the audit store (Postgres) at every transition, not only at the end — a crash mid-pipeline should leave a recoverable trace.
+  - Must scope every read and write by `org_id`, and record the policy versions used by each audit.
 - **Failure mode:** on unrecoverable agent failure (e.g., retrieval layer down), Orchestrator marks the affected claims `unresolved: infra_failure` and proceeds rather than blocking the whole response.
 
 ---
@@ -30,7 +31,7 @@ This document defines every agent in the AURA pipeline: its responsibility, inpu
 
 **Role:** Splits the input into atomic, typed claims.
 
-- **Input:** raw response text, `mode`.
+- **Input:** the submitted document text and the active policy pack.
 - **Output:** `list[Claim]`, each with `id`, `text`, `type` (`factual-atomic | factual-compound | citation | subjective | unverifiable`), and `depends_on` (for compound claims broken into sub-claims).
 - **Guardrails:**
   - Must not alter the wording of a claim when extracting it — extraction is verbatim spans, not paraphrase, so downstream evidence matching stays accurate.
@@ -42,7 +43,7 @@ This document defines every agent in the AURA pipeline: its responsibility, inpu
 
 ## 3. RAG / Retrieval Agent
 
-**Role:** Fetches evidence for a claim from Qdrant (semantic) and Neo4j (structured).
+**Role:** Fetches evidence for a claim from Qdrant (semantic) and the in-memory relationship graph (structured; rebuilt from the policy library at startup, Neo4j deferred).
 
 - **Input:** claim text, claim type.
 - **Output:** `list[Evidence]` with `confidence`, `retrieval_method`, `source_trust_tier`.
@@ -123,7 +124,7 @@ This document defines every agent in the AURA pipeline: its responsibility, inpu
 
 ## 9. Response Generator
 
-**Role:** Produces the final user-facing text plus a visible reliability summary (Section 3.9 of the architecture README — no silent pass-through of `unresolved`/`borderline` content).
+**Role:** Produces the final user-facing report plus a visible reliability summary in plain language (Section 3.9 of `Architecture.md` — no silent pass-through of `unresolved`/`borderline` content). Results are shown as: matches policy, conflicts with policy, not covered by policy.
 
 - **Input:** final claim set with verdicts, refined text.
 - **Output:** final response, reliability annotations (inline or appended), audit `trace_id` reference.
