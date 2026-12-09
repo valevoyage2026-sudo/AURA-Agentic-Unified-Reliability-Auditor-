@@ -11,6 +11,7 @@ Asserts the full 18-point release gate:
 8. Role-based access containment (403 Forbidden on unauthorized actions).
 """
 
+from tests.helpers import auth_headers
 import os
 import pytest
 from fastapi.testclient import TestClient
@@ -22,8 +23,8 @@ SAMPLE_DOCS_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "sample_
 
 
 def test_academic_demo_e2e_workflow():
-    officer_headers = {"X-AURA-Role": "officer"}
-    student_headers = {"X-AURA-Role": "user"}
+    officer_headers = auth_headers("reviewer")
+    student_headers = auth_headers("user")
 
     # =========================================================================
     # 1. Environment & API Health

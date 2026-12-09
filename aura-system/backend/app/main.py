@@ -23,6 +23,8 @@ from app.schemas.schemas import (
     PipelineConfig,
     DomainProfile,
     VerifyRequest,
+    ReviewDecisionRequest,
+    ReviewQueueResponse,
 )
 from app.core.config import settings
 from app.orchestrator.graph import stream_aura_events
@@ -31,9 +33,13 @@ from app.core.auth import (
     require_knowledge_admin,
     require_document_auditor,
     require_telemetry_viewer,
+    require_history_viewer,
+    require_exporter,
+    require_reviewer,
     AuthenticatedUser,
     get_current_user
 )
+from app.api.v1.endpoints.auth_routes import router as auth_router
 from app.api.v1.router import api_v1_router
 
 app = FastAPI(
@@ -41,6 +47,8 @@ app = FastAPI(
     version="0.2.0",
     description="AURA System API Backend for Enterprise High-Stakes Document Auditing"
 )
+
+app.include_router(auth_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -64,20 +72,21 @@ def health_check():
     return {"status": "healthy"}
 
 @app.post("/v1/documents/ingest", response_model=DocumentIngestResponse)
-def ingest_document(req: DocumentIngestRequest):
-    """Ingests high-stakes document text into knowledge repository."""
-    return compliance_service.ingest_document(req)
+def ingest_document(req: DocumentIngestRequest, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    """Reviewer only: adds a policy to the signed-in organization's library."""
+    return compliance_service.ingest_document(req, org_id=user.org_id)
 
 @app.post("/v1/documents/ingest_link", response_model=DocumentIngestResponse)
-def ingest_link(req: LinkIngestRequest):
-    """Ingests external URL or regulatory web link resource."""
-    return compliance_service.ingest_link(req)
+def ingest_link(req: LinkIngestRequest, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    """Reviewer only: adds a web link as a policy source for the signed-in organization."""
+    return compliance_service.ingest_link(req, org_id=user.org_id)
 
 @app.post("/v1/documents/upload_file", response_model=DocumentIngestResponse)
 async def upload_file(
     file: UploadFile = File(...),
     domain: str = Form("general"),
-    source_trust_tier: int = Form(1)
+    source_trust_tier: int = Form(1),
+    user: AuthenticatedUser = Depends(require_knowledge_admin),
 ):
     """Ingests uploaded document file (CSV, PDF, TXT, MD) into knowledge base."""
     contents = await file.read()
@@ -93,28 +102,35 @@ async def upload_file(
         source_trust_tier=source_trust_tier,
         metadata={"filename": file.filename or "file", "size_bytes": str(len(contents))}
     )
-    return compliance_service.ingest_document(ingest_req)
+    return compliance_service.ingest_document(ingest_req, org_id=user.org_id)
 
 @app.get("/v1/config/pipeline", response_model=PipelineConfig)
-def get_pipeline_config():
+def get_pipeline_config(user: AuthenticatedUser = Depends(require_knowledge_admin)):
     """Gets configuration for every agent in the AURA pipeline."""
     return compliance_service.get_pipeline_config()
 
 @app.post("/v1/config/pipeline", response_model=PipelineConfig)
-def update_pipeline_config(config: PipelineConfig):
+def update_pipeline_config(config: PipelineConfig, user: AuthenticatedUser = Depends(require_knowledge_admin)):
     """Updates configuration settings for every agent in the AURA pipeline."""
     return compliance_service.update_pipeline_config(config)
 
 @app.post("/v1/audit/report", response_model=ComplianceAuditReport)
-def generate_audit_report(req: AuditReportRequest):
-    """Audits a high-stakes report against domain rules and ground truth evidence."""
-    return compliance_service.audit_report(req)
+def generate_audit_report(req: AuditReportRequest, user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Audits a document against the signed-in organization's policies."""
+    return compliance_service.audit_report(req, org_id=user.org_id)
 
 @app.post("/v1/audit/export", response_model=AuditExportResponse)
-def export_audit_certificate(req: AuditExportRequest):
+def export_audit_certificate(req: AuditExportRequest, user: AuthenticatedUser = Depends(require_exporter)):
     """Exports a cryptographically signed compliance audit certificate (JSON, Markdown, or PDF with QR)."""
+    try:
+        return _export(req, user)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Report not found.")
+
+
+def _export(req: AuditExportRequest, user: AuthenticatedUser):
     if req.format == "pdf":
-        pdf_bytes, cert_hash = compliance_service.export_audit_certificate_pdf(req)
+        pdf_bytes, cert_hash = compliance_service.export_audit_certificate_pdf(req, org_id=user.org_id)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
@@ -123,7 +139,7 @@ def export_audit_certificate(req: AuditExportRequest):
                 "X-AURA-Audit-Hash": cert_hash,
             },
         )
-    return compliance_service.export_audit_certificate(req)
+    return compliance_service.export_audit_certificate(req, org_id=user.org_id)
 
 
 # ==============================================================================
@@ -152,9 +168,9 @@ async def upload_ground_truth(
         domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic",
         content=text_content,
         source_trust_tier=source_trust_tier,
-        metadata={"filename": file.filename or "policy", "uploader_role": "officer", "size_bytes": str(len(contents))}
+        metadata={"filename": file.filename or "policy", "uploader_role": user.role, "size_bytes": str(len(contents))}
     )
-    return compliance_service.ingest_document(ingest_req)
+    return compliance_service.ingest_document(ingest_req, org_id=user.org_id)
 
 
 @app.get("/v1/documents/ground_truth/list", response_model=DocumentListResponse)
@@ -163,7 +179,7 @@ def list_ground_truth_documents(
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """Officer-only: Returns inventory of all active ground truth documents."""
-    return compliance_service.list_ground_truth_documents(domain=domain)
+    return compliance_service.list_ground_truth_documents(domain=domain, org_id=user.org_id)
 
 
 @app.get("/v1/documents/ground_truth/{doc_id}", response_model=DocumentListItem)
@@ -172,7 +188,7 @@ def get_ground_truth_document(
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """Officer-only: Retrieves metadata for a specific ground truth document."""
-    doc = compliance_service.get_ground_truth_document(doc_id)
+    doc = compliance_service.get_ground_truth_document(doc_id, org_id=user.org_id)
     if not doc:
         raise HTTPException(status_code=404, detail=f"Ground truth document '{doc_id}' not found.")
     return doc
@@ -184,7 +200,7 @@ def delete_ground_truth_document(
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """Officer-only: Deactivates and removes a ground truth document from authoritative retrieval."""
-    return compliance_service.delete_ground_truth_document(doc_id)
+    return compliance_service.delete_ground_truth_document(doc_id, org_id=user.org_id)
 
 
 @app.post("/v1/documents/ground_truth/sync", response_model=SyncCampusDocsResponse)
@@ -192,7 +208,7 @@ def sync_ground_truth(
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """Officer-only: Idempotently reconciles ground truth policies from campus_docs directory."""
-    return compliance_service.sync_ground_truth_documents()
+    return compliance_service.sync_ground_truth_documents(org_id=user.org_id)
 
 
 # ==============================================================================
@@ -213,7 +229,8 @@ async def verify_uploaded_document(
     return compliance_service.verify_uploaded_document(
         file_bytes=contents,
         filename=file.filename or "student_document",
-        domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic"
+        domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic",
+        org_id=user.org_id,
     )
 
 
@@ -249,6 +266,7 @@ async def verify_uploaded_document_stream(
                     filename=filename,
                     domain=resolved_domain,
                     on_claim_verified=on_claim_verified,
+                    org_id=user.org_id,
                 )
                 await queue.put(("completed", report))
             except Exception as exc:
@@ -299,10 +317,10 @@ async def verify_uploaded_document_stream(
 @app.get("/v1/audit/reports", response_model=AuditReportsListResponse)
 def list_audit_reports(
     domain: Optional[str] = None,
-    user: AuthenticatedUser = Depends(get_current_user)
+    user: AuthenticatedUser = Depends(require_history_viewer)
 ):
-    """Lists executed audit reports within the caller's authorized scope."""
-    return compliance_service.list_audit_reports(domain=domain)
+    """Reviewer only: lists reports created in the signed-in organization."""
+    return compliance_service.list_audit_reports(domain=domain, org_id=user.org_id)
 
 
 @app.get("/v1/audit/metrics", response_model=CampusMetricsResponse)
@@ -310,11 +328,11 @@ def get_campus_metrics(
     user: AuthenticatedUser = Depends(require_telemetry_viewer)
 ):
     """Officer-only: Returns aggregated campus compliance metrics."""
-    return compliance_service.get_campus_metrics()
+    return compliance_service.get_campus_metrics(org_id=user.org_id)
 
 
 @app.post("/v1/verify/stream")
-async def stream_verify(req: VerifyRequest):
+async def stream_verify(req: VerifyRequest, user: AuthenticatedUser = Depends(require_document_auditor)):
     """
     Asynchronous Server-Sent Events (SSE) endpoint streaming live AURA pipeline
     stage and claim-level progress events (DEV1-R1).
@@ -347,6 +365,36 @@ async def stream_verify(req: VerifyRequest):
             "X-AURA-Trace-Id": trace_id,
         },
     )
+
+
+# ==============================================================================
+# Reviewer queue (review_claims)
+# ==============================================================================
+
+@app.get("/v1/reviews", response_model=ReviewQueueResponse)
+def list_reviews(user: AuthenticatedUser = Depends(require_reviewer)):
+    """Reviewer only: flagged statements in this organization that still need a decision."""
+    items = compliance_service.list_review_queue(user.org_id)
+    return ReviewQueueResponse(total=len(items), items=items)
+
+
+@app.post("/v1/reviews/{trace_id}/{claim_id}")
+def decide_review(
+    trace_id: str,
+    claim_id: str,
+    req: ReviewDecisionRequest,
+    user: AuthenticatedUser = Depends(require_reviewer),
+):
+    """Reviewer only: confirm a result, or override it with a new result and a reason."""
+    try:
+        return compliance_service.record_review(
+            org_id=user.org_id, reviewer=user.email, trace_id=trace_id, claim_id=claim_id,
+            decision=req.decision, reason=req.reason, new_verdict=req.new_verdict,
+        )
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Statement not found.")
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err))
 
 
 # Mount legacy and core verification router at the end to ensure literal path routes take precedence

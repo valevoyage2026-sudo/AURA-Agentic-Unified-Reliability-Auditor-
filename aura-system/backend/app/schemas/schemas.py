@@ -221,6 +221,10 @@ class CampusMetricsResponse(BaseModel):
     contradictions_intercepted: int
     ground_truth_documents_active: int
     academic_audits_count: int
+    claims_per_audit: float = 0.0
+    abstention_rate: float = 0.0
+    reviews_total: int = 0
+    override_rate: float = 0.0
 
 
 
@@ -284,3 +288,14 @@ class PipelineConfig(BaseModel):
     self_repair: SelfRepairConfig = Field(default_factory=SelfRepairConfig)
 
 
+
+
+class ReviewDecisionRequest(BaseModel):
+    decision: Literal["confirm", "override"]
+    new_verdict: Optional[Literal["supported", "contradicted", "insufficient_evidence"]] = None
+    reason: Optional[str] = None
+
+
+class ReviewQueueResponse(BaseModel):
+    total: int
+    items: List[Dict[str, Any]]

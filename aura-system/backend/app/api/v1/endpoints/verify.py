@@ -15,6 +15,7 @@ from app.db.crud import create_tables, log_trace, save_verification_audit, get_a
 from app.orchestrator.graph import app_graph
 from app.agents.self_repair import SelfRepairAgent
 from app.agents.response_generator import ResponseGenerator
+from app.core.auth import AuthenticatedUser, require_document_auditor, require_history_viewer
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,8 @@ def health_check(db: Session = Depends(get_db)):
 @router.post("/verify", status_code=status.HTTP_200_OK)
 def verify_text(
     req: VerifyRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(require_document_auditor),
 ) -> Dict[str, Any]:
     """
     Main verification endpoint.
@@ -69,7 +71,7 @@ def verify_text(
         db=db,
         trace_id=trace_id,
         event_type="VERIFICATION_STARTED",
-        payload={"mode": req.mode, "text_length": len(req.text)}
+        payload={"mode": req.mode, "text_length": len(req.text), "org_id": user.org_id}
     )
 
     try:
@@ -157,7 +159,8 @@ def verify_text(
 @router.get("/audit/{trace_id}", status_code=status.HTTP_200_OK)
 def get_trace_audit(
     trace_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(require_history_viewer),
 ) -> Dict[str, Any]:
     """
     Retrieves execution audit logs for a specified trace_id.
@@ -169,6 +172,10 @@ def get_trace_audit(
         )
 
     audit_data = get_audit_by_trace_id(db=db, trace_id=trace_id)
+    # A trace is visible only to the organization that created it.
+    owners = {(e.get("payload") or {}).get("org_id") for e in audit_data.get("events", [])} - {None}
+    if owners and owners != {user.org_id}:
+        audit_data = {"events": [], "verification_audit": None}
     if not audit_data.get("events") and not audit_data.get("verification_audit"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
