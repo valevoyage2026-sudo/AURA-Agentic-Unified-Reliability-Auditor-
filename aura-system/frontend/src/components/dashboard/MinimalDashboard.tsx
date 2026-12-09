@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../../services/apiClient';
 import {
   ShieldCheck,
   FileText,
@@ -56,9 +57,9 @@ export const MinimalDashboard: React.FC = () => {
     ground_truth_documents_active: number;
   }>({
     total_audits: 0,
-    overall_reliability_rate: 0.95,
+    overall_reliability_rate: 0,
     contradictions_intercepted: 0,
-    ground_truth_documents_active: 4,
+    ground_truth_documents_active: 0,
   });
   const [liveReports, setLiveReports] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -66,11 +67,11 @@ export const MinimalDashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       setLoading(true);
-      const role = currentUser?.role || 'officer';
+      const role = currentUser?.role || 'reviewer';
       try {
         const [mRes, rRes] = await Promise.all([
-          fetch('http://localhost:8000/v1/audit/metrics', { headers: { 'X-AURA-Role': role } }),
-          fetch('http://localhost:8000/v1/audit/reports', { headers: { 'X-AURA-Role': role } }),
+          apiFetch('/v1/audit/metrics'),
+          apiFetch('/v1/audit/reports'),
         ]);
         if (mRes.ok) {
           const mData = await mRes.json();

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useAuraStore, auraStore, DEMO_OFFICER, DEMO_STUDENT } from '../../store/useAuraStore';
+import { useAuraStore, auraStore } from '../../store/useAuraStore';
 import {
   Moon,
   Sun,
@@ -18,6 +18,7 @@ export const HeaderBanner: React.FC = () => {
   const backendStatus = useAuraStore((s) => s.backendStatus);
   const isLeftSidebarOpen = useAuraStore((s) => s.isLeftSidebarOpen);
   const currentUser = useAuraStore((s) => s.currentUser);
+  const organization = useAuraStore((s) => s.organization);
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -105,7 +106,7 @@ export const HeaderBanner: React.FC = () => {
                   {currentUser.name}
                 </div>
                 <div className="text-[10px] mt-0.5 leading-none" style={{ color: 'var(--mut)' }}>
-                  {currentUser.role === 'officer' ? 'Reviewer' : 'User'}
+                  {organization?.name ? `${organization.name} · ` : ''}{currentUser.role === 'reviewer' ? 'Reviewer' : 'User'}
                 </div>
               </div>
 
@@ -135,51 +136,12 @@ export const HeaderBanner: React.FC = () => {
                 <div className="font-bold text-xs" style={{ color: 'var(--ink)' }}>{currentUser.name}</div>
                 <div className="text-[11px] font-mono" style={{ color: 'var(--mut)' }}>{currentUser.email}</div>
                 <div className="text-[10px] mt-1 inline-block px-2 py-0.5 rounded font-semibold uppercase" style={{
-                  background: currentUser.role === 'officer' ? 'rgba(22, 52, 95, 0.1)' : 'rgba(31, 157, 85, 0.1)',
-                  color: currentUser.role === 'officer' ? 'var(--nav)' : 'var(--ok)',
+                  background: currentUser.role === 'reviewer' ? 'rgba(22, 52, 95, 0.1)' : 'rgba(31, 157, 85, 0.1)',
+                  color: currentUser.role === 'reviewer' ? 'var(--nav)' : 'var(--ok)',
                 }}>
-                  {currentUser.role === 'officer' ? 'Reviewer account' : 'User account'} • {currentUser.department}
+                  {currentUser.role === 'reviewer' ? 'Reviewer account' : 'User account'} • {currentUser.department}
                 </div>
               </div>
-
-              {import.meta.env.VITE_DEV_ROLE_SWITCH === 'true' && (
-              <div className="p-1">
-                <div className="text-[10px] font-semibold uppercase px-2 py-1" style={{ color: 'var(--mut)' }}>
-                  Switch role (testing only):
-                </div>
-                {currentUser.role === 'officer' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      auraStore.loginAs('user');
-                      setIsUserMenuOpen(false);
-                    }}
-                    className="w-full text-left p-2 rounded flex items-center justify-between hover:bg-[var(--bg)] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <GraduationCap className="w-4 h-4 text-emerald-600" />
-                      <span>Switch to User view</span>
-                    </span>
-                    <Repeat className="w-3.5 h-3.5 text-slate-400" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      auraStore.loginAs('officer');
-                      setIsUserMenuOpen(false);
-                    }}
-                    className="w-full text-left p-2 rounded flex items-center justify-between hover:bg-[var(--bg)] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-navy-900" />
-                      <span>Switch to Reviewer view</span>
-                    </span>
-                    <Repeat className="w-3.5 h-3.5 text-slate-400" />
-                  </button>
-                )}
-              </div>
-              )}
 
               <div className="border-t pt-1" style={{ borderColor: 'var(--line)' }}>
                 <button

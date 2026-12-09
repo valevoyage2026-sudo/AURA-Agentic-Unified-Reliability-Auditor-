@@ -1,4 +1,6 @@
 import React, { useState, useRef } from 'react';
+import { ReviewQueue } from './ReviewQueue';
+import { apiFetch } from '../../services/apiClient';
 import { useAuraStore, auraStore } from '../../store/useAuraStore';
 import { AgentConfigurationPanel } from '../config/AgentConfigurationPanel';
 import {
@@ -19,8 +21,7 @@ import {
   Layers,
   ArrowUpRight,
   FileCheck,
-  Key,
-} from 'lucide-react';
+  Key, ClipboardCheck } from 'lucide-react';
 
 interface IndexedDocument {
   id: string;
@@ -33,66 +34,13 @@ interface IndexedDocument {
   hash: string;
 }
 
-const INITIAL_DOCUMENTS: IndexedDocument[] = [
-  {
-    id: 'doc-001',
-    title: 'Fall 2025 – Spring 2026 Academic Calendar & Add/Drop Regulations',
-    type: 'PDF',
-    chunks: 48,
-    trustTier: 1,
-    indexedAt: '2026-10-24 09:15',
-    status: 'indexed',
-    hash: 'sha256:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069',
-  },
-  {
-    id: 'doc-002',
-    title: 'Undergraduate Course Catalog & Prerequisite Graph',
-    type: 'Catalog',
-    chunks: 184,
-    trustTier: 1,
-    indexedAt: '2026-10-24 10:30',
-    status: 'indexed',
-    hash: 'sha256:1a84f3e9bc39218d6e904e223b5c102a0b812efd96570c9c1a5b8221cf3e098a',
-  },
-  {
-    id: 'doc-003',
-    title: 'Student Code of Academic Integrity & Examination Sanctions',
-    type: 'Markdown',
-    chunks: 32,
-    trustTier: 1,
-    indexedAt: '2026-10-25 14:02',
-    status: 'indexed',
-    hash: 'sha256:8b22a0149e83120cb95dfa67b2d5671192e403d15ff16723efd688091a113bc7',
-  },
-  {
-    id: 'doc-004',
-    title: 'Title IV Federal Financial Aid & SAP Satisfactory Progress Policy',
-    type: 'PDF',
-    chunks: 56,
-    trustTier: 1,
-    indexedAt: '2026-10-25 16:45',
-    status: 'indexed',
-    hash: 'sha256:9c4172f3a8b24810dc904d920038918231e40a1b66df78099ef2890a881bc210',
-  },
-  {
-    id: 'doc-005',
-    title: 'Faculty Senate Grade Appeals & Withdrawal Protocol §4.2',
-    type: 'Web URL',
-    chunks: 24,
-    trustTier: 2,
-    indexedAt: '2026-10-26 11:20',
-    status: 'indexed',
-    hash: 'sha256:32e499a1bc09312fe2908f43009218d227a8109cf8902b45eef7810aa98bc314',
-  },
-];
-
 export const OfficerPortal: React.FC = () => {
   const theme = useAuraStore((s) => s.theme);
   const currentUser = useAuraStore((s) => s.currentUser);
-  const [activeSubTab, setActiveSubTab] = useState<'vault' | 'telemetry' | 'config'>('vault');
+  const [activeSubTab, setActiveSubTab] = useState<'vault' | 'reviews' | 'telemetry' | 'config'>('vault');
 
   // Vault state
-  const [documents, setDocuments] = useState<IndexedDocument[]>(INITIAL_DOCUMENTS);
+  const [documents, setDocuments] = useState<IndexedDocument[]>([]);
   const [uploading, setUploading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
@@ -106,7 +54,7 @@ export const OfficerPortal: React.FC = () => {
     ground_truth_documents_active: number;
   }>({
     total_audits: 0,
-    overall_reliability_rate: 0.95,
+    overall_reliability_rate: 0,
     contradictions_intercepted: 0,
     ground_truth_documents_active: 0,
   });
@@ -127,12 +75,10 @@ export const OfficerPortal: React.FC = () => {
 
   const fetchDocuments = async () => {
     try {
-      const response = await fetch('http://localhost:8000/v1/documents/ground_truth/list', {
-        headers: { 'X-AURA-Role': 'officer' },
-      });
+      const response = await apiFetch('/v1/documents/ground_truth/list');
       if (response.ok) {
         const data = await response.json();
-        if (data.documents && Array.isArray(data.documents) && data.documents.length > 0) {
+        if (Array.isArray(data.documents)) {
           setDocuments(
             data.documents.map((d: any) => ({
               id: d.doc_id,
@@ -148,15 +94,15 @@ export const OfficerPortal: React.FC = () => {
         }
       }
     } catch {
-      // Fallback to initial documents if offline
+      // Offline: keep whatever is shown
     }
   };
 
   const fetchTelemetry = async () => {
     try {
       const [mRes, rRes] = await Promise.all([
-        fetch('http://localhost:8000/v1/audit/metrics', { headers: { 'X-AURA-Role': 'officer' } }),
-        fetch('http://localhost:8000/v1/audit/reports', { headers: { 'X-AURA-Role': 'officer' } }),
+        apiFetch('/v1/audit/metrics'),
+        apiFetch('/v1/audit/reports'),
       ]);
       if (mRes.ok) {
         const mData = await mRes.json();
@@ -187,9 +133,8 @@ export const OfficerPortal: React.FC = () => {
       formData.append('domain', 'academic');
       formData.append('source_trust_tier', '1');
 
-      const response = await fetch('http://localhost:8000/v1/documents/ground_truth/upload', {
+      const response = await apiFetch('/v1/documents/ground_truth/upload', {
         method: 'POST',
-        headers: { 'X-AURA-Role': 'officer' },
         body: formData,
       });
 
@@ -209,9 +154,8 @@ export const OfficerPortal: React.FC = () => {
   const handleSyncStarterPolicies = async () => {
     setSyncing(true);
     try {
-      const response = await fetch('http://localhost:8000/v1/documents/ground_truth/sync', {
+      const response = await apiFetch('/v1/documents/ground_truth/sync', {
         method: 'POST',
-        headers: { 'X-AURA-Role': 'officer' },
       });
 
       if (!response.ok) throw new Error('Sync failed');
@@ -227,9 +171,8 @@ export const OfficerPortal: React.FC = () => {
 
   const handleDeleteDocument = async (docId: string, title: string) => {
     try {
-      const response = await fetch(`http://localhost:8000/v1/documents/ground_truth/${docId}`, {
+      const response = await apiFetch(`/v1/documents/ground_truth/${docId}`, {
         method: 'DELETE',
-        headers: { 'X-AURA-Role': 'officer' },
       });
 
       if (!response.ok) throw new Error('Delete failed');
@@ -244,9 +187,9 @@ export const OfficerPortal: React.FC = () => {
     if (!linkUrl.trim()) return;
     setUploading(true);
     try {
-      const response = await fetch('http://localhost:8000/v1/documents/ingest_link', {
+      const response = await apiFetch('/v1/documents/ingest_link', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-AURA-Role': 'officer' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           url: linkUrl,
           title: linkTitle || linkUrl,
@@ -312,6 +255,20 @@ export const OfficerPortal: React.FC = () => {
           >
             <Database className="w-3.5 h-3.5" />
             <span>Policies ({documents.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('reviews')}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-t-lg text-xs font-semibold transition-all cursor-pointer border hover:opacity-80"
+            style={{
+              background: activeSubTab === 'reviews' ? 'var(--nav)' : 'transparent',
+              color: activeSubTab === 'reviews' ? '#fff' : 'var(--ink)',
+              borderColor: activeSubTab === 'reviews' ? 'var(--nav)' : 'transparent',
+            }}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Needs review</span>
           </button>
 
           <button
@@ -533,6 +490,8 @@ export const OfficerPortal: React.FC = () => {
         )}
 
         {/* TAB 2: CAMPUS AUDIT TELEMETRY */}
+        {activeSubTab === 'reviews' && <ReviewQueue />}
+
         {activeSubTab === 'telemetry' && (
           <div className="flex flex-col gap-5">
             {/* Top Metric Cards */}

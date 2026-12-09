@@ -13,31 +13,19 @@ import {
 } from '../types/verification';
 
 import { playSound, setSoundEnabled } from '../services/soundEffects';
+import { OrgProfile, SessionData, setToken } from '../services/apiClient';
 
 export interface UserProfile {
   name: string;
   email: string;
-  role: 'officer' | 'user';
+  role: 'reviewer' | 'user';
   department: string;
 }
-
-export const DEMO_OFFICER: UserProfile = {
-  name: 'Dr. Aris Thorne',
-  email: 'registrar@university.edu',
-  role: 'officer',
-  department: 'University Registrar',
-};
-
-export const DEMO_STUDENT: UserProfile = {
-  name: 'Sarah Jenkins',
-  email: 'student@university.edu',
-  role: 'user',
-  department: 'Computer Science',
-};
 
 export interface AuraStoreState {
   theme: ThemeMode;
   currentUser: UserProfile | null;
+  organization: OrgProfile | null;
   mission: {
     title: string;
     description: string;
@@ -359,6 +347,7 @@ let state: AuraStoreState = {
   sources: initialSources,
   keyClaims: initialKeyClaims,
   currentUser: null,
+  organization: null,
   activeTab: 'AuditWorkbench',
   adapterMode: 'simulation',
   simulationStatus: 'idle',
@@ -387,32 +376,26 @@ export const auraStore = {
     state = { ...state, ...next };
     notify();
   },
-  loginAs: (role: 'officer' | 'user') => {
+  startSession: (session: SessionData) => {
     playSound('toggle');
-    const profile = role === 'officer' ? DEMO_OFFICER : DEMO_STUDENT;
+    setToken(session.access_token);
+    const role = session.user.role;
     state = {
       ...state,
-      currentUser: profile,
+      currentUser: { name: session.user.name, email: session.user.email, role, department: session.user.department },
+      organization: session.organization,
       viewState: 'app',
-      activeTab: role === 'officer' ? 'OfficerPortal' : 'AuditWorkbench',
-    };
-    notify();
-  },
-  loginWithProfile: (profile: UserProfile) => {
-    playSound('toggle');
-    state = {
-      ...state,
-      currentUser: profile,
-      viewState: 'app',
-      activeTab: profile.role === 'officer' ? 'OfficerPortal' : 'AuditWorkbench',
+      activeTab: role === 'reviewer' ? 'OfficerPortal' : 'AuditWorkbench',
     };
     notify();
   },
   logout: () => {
     playSound('toggle');
+    setToken(null);
     state = {
       ...state,
       currentUser: null,
+      organization: null,
       viewState: 'login',
       activeTab: 'AuditWorkbench',
     };

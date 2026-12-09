@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { apiFetch } from '../../services/apiClient';
 import {
   AuditProgressPanel,
   AuditProgressState,
@@ -395,20 +396,7 @@ export const AuditWorkbench: React.FC = () => {
     }
   }, [notification]);
 
-  const safeFetch = async (endpoint: string, options: RequestInit) => {
-    const host = typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : 'localhost';
-    const roleHeader = currentUser?.role || 'user';
-    const headers = {
-      ...(options.headers || {}),
-      'X-AURA-Role': roleHeader,
-    };
-    const reqOptions = { ...options, headers };
-    try {
-      return await fetch(`http://${host}:8000${endpoint}`, reqOptions);
-    } catch {
-      return await fetch(`http://127.0.0.1:8000${endpoint}`, reqOptions);
-    }
-  };
+  const safeFetch = (endpoint: string, options: RequestInit) => apiFetch(endpoint, options);
 
   const handleIngestDocument = async () => {
     if (!docContent.trim()) return;

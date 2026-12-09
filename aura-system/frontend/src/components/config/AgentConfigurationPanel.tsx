@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../../services/apiClient';
 import {
   Sliders,
   Save,
@@ -19,7 +20,7 @@ import { useAuraStore } from '../../store/useAuraStore';
 export interface PipelineConfigState {
   orchestrator: {
     max_iterations: number;
-    mode: 'generate_and_audit' | 'audit_only';
+    mode: 'audit_only';
     audit_store_persist: boolean;
   };
   planner: {
@@ -78,7 +79,7 @@ export const AgentConfigurationPanel: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('http://localhost:8000/v1/config/pipeline')
+    apiFetch('/v1/config/pipeline')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && Object.keys(data).length > 0) {
@@ -92,7 +93,7 @@ export const AgentConfigurationPanel: React.FC = () => {
     setSaving(true);
     setStatusMsg(null);
     try {
-      const res = await fetch('http://localhost:8000/v1/config/pipeline', {
+      const res = await apiFetch('/v1/config/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),
@@ -228,7 +229,6 @@ export const AgentConfigurationPanel: React.FC = () => {
                 className={inputClass}
               >
                 <option value="audit_only">Audit Only (Compliance)</option>
-                <option value="generate_and_audit">Generate & Audit (Full)</option>
               </select>
             </div>
           </div>

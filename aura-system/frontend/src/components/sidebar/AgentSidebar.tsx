@@ -15,7 +15,7 @@ export const AgentSidebar: React.FC = () => {
 
   if (!isLeftSidebarOpen) return null;
 
-  const isOfficer = currentUser?.role === 'officer';
+  const isOfficer = currentUser?.role === 'reviewer';
 
   // Role-gated navigation items: Officers get full administrative tools; Students only get advisory auditing
   const navItems = isOfficer

@@ -1,4 +1,5 @@
 import { AgentEvent, AgentId, AgentStatus, ExecutionAdapter, MessagePulse } from '../types/verification';
+import { apiFetch } from './apiClient';
 import { auraStore } from '../store/useAuraStore';
 
 export interface SimulationStep {
@@ -172,7 +173,7 @@ export class SimulationExecutionAdapter implements ExecutionAdapter {
     auraStore.addEvent(event);
   }
 
-  async startAudit(query: string, mode: 'generate_and_audit' | 'audit_only'): Promise<void> {
+  async startAudit(query: string, mode: 'audit_only'): Promise<void> {
     console.log(`[SimulationExecutionAdapter] Starting audit sequence for query: "${query}", mode: ${mode}`);
     this.currentStep = 0;
     this.isPaused = false;
@@ -280,8 +281,8 @@ export class RealExecutionAdapter implements ExecutionAdapter {
     return () => this.listeners.delete(onEvent);
   }
 
-  async startAudit(query: string, mode: 'generate_and_audit' | 'audit_only'): Promise<void> {
-    const response = await fetch('http://localhost:8000/v1/verify', {
+  async startAudit(query: string, mode: 'audit_only'): Promise<void> {
+    const response = await apiFetch('/v1/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: query, mode }),
