@@ -38,6 +38,7 @@ from app.agents.fact_agent import FactVerificationAgent
 from app.agents.citation_agent import CitationVerificationAgent
 from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
+from app.agents.skills import content_terms, extract_values, split_segments, MIN_COVERAGE
 from app.db.session import SessionLocal, init_db
 from app.db.models import IngestedDocumentDB, ComplianceAuditReportDB
 from app.retrieval.vector_store import VectorRetriever
@@ -238,24 +239,33 @@ class ComplianceAuditService:
         for claim in claims:
             # Match evidence from store
             matched_evidence: List[Evidence] = []
+            claim_terms = content_terms(claim.text)
+            claim_vals = extract_values(claim.text)
+            scored: List[tuple] = []
             for doc_id, doc in INGESTED_DOCUMENTS_STORE.items():
                 if doc["domain"] == request.domain or doc["domain"] == "general":
                     for chunk in doc["chunks"]:
-                        # Simple overlap semantic check
-                        words_claim = set(claim.text.lower().split())
-                        words_chunk = set(chunk.lower().split())
-                        overlap = len(words_claim.intersection(words_chunk))
-                        if overlap >= 2:
-                            matched_evidence.append(
-                                Evidence(
-                                    source_id=doc_id,
-                                    text=chunk[:300],
-                                    retrieval_method="vector",
-                                    confidence=min(0.5 + (overlap * 0.1), 0.98),
-                                    source_trust_tier=doc["source_trust_tier"],
-                                    last_verified=datetime.now(timezone.utc).isoformat()
-                                )
-                            )
+                        for seg in split_segments(chunk):
+                            if not claim_terms:
+                                continue
+                            score = len(claim_terms & content_terms(seg)) / len(claim_terms)
+                            if score >= MIN_COVERAGE:
+                                # Rank passages whose identifiers/values match the claim first.
+                                val_bonus = len(claim_vals & extract_values(seg)) / len(claim_vals) if claim_vals else 0.0
+                                scored.append((score + 0.2 * val_bonus, doc_id, seg, doc["source_trust_tier"]))
+            scored.sort(key=lambda t: t[0], reverse=True)
+            for score, doc_id, seg, tier in scored[:3]:
+                score = min(score, 1.0)
+                matched_evidence.append(
+                    Evidence(
+                        source_id=doc_id,
+                        text=seg,
+                        retrieval_method="vector",
+                        confidence=round(min(0.5 + score * 0.48, 0.98), 2),
+                        source_trust_tier=tier,
+                        last_verified=datetime.now(timezone.utc).isoformat()
+                    )
+                )
 
             # Open-Source Search Tool Fallback: Augment evidence from Wikipedia / DuckDuckGo / ArXiv for general domain only
             if not matched_evidence and request.domain == "general":

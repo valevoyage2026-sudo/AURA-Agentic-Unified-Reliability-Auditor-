@@ -12,6 +12,132 @@ from app.core.llm import llm_client
 
 # --- Verification Skills ---
 
+# --- Evidence-bound comparison helpers (deterministic fallback) ---
+
+_STOP = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "in", "on", "at", "to", "for", "of", "and", "or",
+    "it", "that", "this", "do", "does", "by", "with", "as", "from", "can", "may", "must", "will", "has",
+    "have", "had", "than", "then", "their", "its", "any", "all", "per", "who", "which", "when", "after",
+    "before", "within", "under", "only", "also",
+}
+_MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_STRONG_NEG = re.compile(r"\b(not|never|cannot|no longer|under no circumstances)\b")
+_ANY_NEG = re.compile(r"\b(not|never|cannot|no|none|without|n't)\b")
+MIN_COVERAGE = 0.6
+
+
+def _stem(word: str) -> str:
+    for suf in ("ing", "ed", "es", "s"):
+        if len(word) > len(suf) + 3 and word.endswith(suf):
+            return word[: -len(suf)]
+    return word
+
+
+def content_terms(text: str) -> set:
+    """Lower-cased, lightly stemmed content words (stop words and bare numbers removed)."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return {_stem(w) for w in words if w not in _STOP and not w.isdigit() and len(w) > 1}
+
+
+def extract_values(text: str) -> set:
+    """Normalised comparable values: month-day dates, years, and plain numbers/amounts/percentages."""
+    lower = text.lower().replace(",", "")
+    vals = set()
+    for m in re.finditer(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b", lower):
+        vals.add(f"d{_MONTHS[m.group(1)]}-{int(m.group(2))}")
+    stripped = re.sub(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b", " ", lower)
+    for num in re.findall(r"\b\d+(?:\.\d+)?\b", stripped):
+        vals.add(num)
+    return vals
+
+
+def split_segments(text: str) -> List[str]:
+    """Splits evidence text into bullet-level segments (a bullet plus its indented sub-bullets),
+    each prefixed with the section heading so term scoping (e.g. Fall vs Spring) is preserved."""
+    heading = ""
+    segments: List[str] = []
+    current: List[str] = []
+    for raw in text.split("\n"):
+        line = raw.replace("*", "").strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            heading = line.lstrip("# ").strip()
+            continue
+        top_level = not raw.startswith((" ", "\t"))
+        if top_level and current:
+            segments.append(" ".join(current))
+            current = []
+        current.append(line.lstrip("-• ").strip())
+    if current:
+        segments.append(" ".join(current))
+    # Prose paragraphs are split into sentences; bullet entries stay whole so their label
+    # (e.g. "CS 201") remains attached to their details.
+    has_bullets = any(l.lstrip().startswith(("-", "•")) for l in text.split("\n"))
+    if not has_bullets:
+        segments = [s.strip() for seg in segments for s in re.split(r"(?<=[a-z0-9\)])\.\s+(?=[A-Z])", seg) if s.strip()]
+    return [f"{heading}. {seg}" if heading else seg for seg in segments] or [text]
+
+
+_ANTONYMS = [
+    ("increas", "decreas"), ("pass", "fail"), ("success", "fail"), ("always", "never"),
+    ("approv", "reject"), ("aliv", "dead"), ("enabl", "disabl"), ("true", "false"), ("accept", "declin"),
+]
+
+
+def _antonym_conflict(a: str, b: str) -> bool:
+    la, lb = a.lower(), b.lower()
+    return any((r1 in la and r2 in lb) or (r2 in la and r1 in lb) for r1, r2 in _ANTONYMS)
+
+
+def compare_claim_to_segment(claim_text: str, segment: str) -> Tuple[Optional[str], float]:
+    """Returns (verdict, coverage). verdict is None when the segment does not address the claim."""
+    claim_terms = content_terms(claim_text)
+    if not claim_terms:
+        return None, 0.0
+    shared = claim_terms & content_terms(segment)
+    coverage = len(shared) / len(claim_terms)
+    if _antonym_conflict(claim_text, segment) and len(shared) >= 2:
+        return "contradicted", coverage
+    if coverage < MIN_COVERAGE:
+        return None, coverage
+
+    claim_lower, seg_lower = claim_text.lower(), segment.lower()
+    claim_vals, seg_vals = extract_values(claim_text), extract_values(segment)
+    if claim_vals and seg_vals and not claim_vals <= seg_vals:
+        return "contradicted", coverage
+
+    claim_neg = bool(_ANY_NEG.search(claim_lower))
+    seg_strong_neg = bool(_STRONG_NEG.search(seg_lower))
+    if claim_neg != seg_strong_neg and (claim_neg or seg_strong_neg):
+        return "contradicted", coverage
+    return "supported", coverage
+
+
+def assess_claim_against_evidence(claim_text: str, evidence: List[Evidence]) -> Tuple[str, List[str], str]:
+    """Segment-level, evidence-bound verdict: supported | contradicted | insufficient_evidence."""
+    hits = []  # (coverage, verdict, source_id)
+    for ev in evidence:
+        # Multi-line passages are segmented; single-line text is already a segment.
+        for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
+            verdict, coverage = compare_claim_to_segment(claim_text, seg)
+            if verdict:
+                hits.append((coverage, verdict, ev.source_id))
+    if hits:
+        # Only passages that address the claim about as well as the best one may decide the verdict;
+        # a loosely related passage must not out-vote a closely matching one.
+        top = max(h[0] for h in hits)
+        close = [h for h in hits if h[0] >= top - 0.15]
+        supported = [h[2] for h in close if h[1] == "supported"]
+        contradicted = [h[2] for h in close if h[1] == "contradicted"]
+        if supported:
+            return "supported", sorted(set(supported)), "Claim values match the matching policy passage."
+        if contradicted:
+            return "contradicted", sorted(set(contradicted)), "Claim conflicts with the matching policy passage."
+    return "insufficient_evidence", [], "No retrieved passage addresses this claim."
+
+
 def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tuple[Literal["supported", "contradicted", "insufficient_evidence"], float, List[str], str]:
     """
     Determines whether evidence_passages semantically entail, contradict, or are neutral/insufficient for claim_text.
@@ -43,52 +169,12 @@ def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tupl
     except Exception:
         pass
 
-    claim_lower = claim_text.lower()
-    
-    matched_evidences = []
-    contradicting_evidences = []
-    
-    for ev in evidence_passages:
-        ev_lower = ev.text.lower()
-        claim_words = set(re.findall(r'\w+', claim_lower))
-        ev_words = set(re.findall(r'\w+', ev_lower))
-        
-        # Check explicit logical or numeric conflict between claim and evidence passage
-        if detect_logical_conflict(claim_text, ev.text):
-            contradicting_evidences.append(ev)
-            continue
-
-        negation_words = {"not", "never", "no", "false", "failed", "denied", "unable"}
-        claim_has_neg = bool(claim_words & negation_words)
-        ev_has_neg = bool(ev_words & negation_words)
-        
-        common_words = claim_words & ev_words
-        stop_words = {"the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to", "for", "of", "and", "or", "it", "that", "this", "do", "by"}
-        content_common = common_words - stop_words
-        content_claim = claim_words - stop_words
-        
-        nums_claim = set(re.findall(r'\b\d+(?:\.\d+)?\b', claim_lower))
-        nums_ev = set(re.findall(r'\b\d+(?:\.\d+)?\b', ev_lower))
-
-        if content_claim and len(content_common) / max(len(content_claim), 1) > 0.4:
-            if nums_claim and nums_claim.issubset(nums_ev):
-                matched_evidences.append(ev)
-            elif claim_has_neg != ev_has_neg and not (nums_claim and nums_claim & nums_ev):
-                contradicting_evidences.append(ev)
-            else:
-                matched_evidences.append(ev)
-
-    if contradicting_evidences:
-        refs = [e.source_id for e in contradicting_evidences]
-        avg_conf = sum(e.confidence for e in contradicting_evidences) / len(contradicting_evidences)
-        return "contradicted", round(avg_conf, 2), refs, f"Claim contradicts evidence in {', '.join(refs)}"
-
-    if matched_evidences:
-        refs = [e.source_id for e in matched_evidences]
-        avg_conf = sum(e.confidence for e in matched_evidences) / len(matched_evidences)
-        return "supported", round(avg_conf, 2), refs, f"Claim supported by evidence in {', '.join(refs)}"
-
-    return "insufficient_evidence", 0.3, evidence_refs, f"Retrieved evidence in {', '.join(evidence_refs)} is neutral or insufficient to verify claim."
+    verdict, refs, rationale = assess_claim_against_evidence(claim_text, evidence_passages)
+    by_id = {e.source_id: e.confidence for e in evidence_passages}
+    if verdict == "insufficient_evidence":
+        return verdict, 0.3, evidence_refs, f"Retrieved evidence in {', '.join(evidence_refs)} is neutral or insufficient to verify claim."
+    avg_conf = sum(by_id.get(r, 0.5) for r in refs) / len(refs)
+    return verdict, round(avg_conf, 2), refs, f"{rationale} ({', '.join(refs)})"
 
 
 def check_citation_exists(source_ref: str, evidence_passages: List[Evidence]) -> Tuple[Literal["supported", "weak_attribution", "invalid", "n/a"], float, List[str], str]:

@@ -1,0 +1,226 @@
+{
+  "domain": "academic",
+  "version": 1,
+  "cases": [
+    {
+      "id": "cal-01",
+      "claim": "The add/drop deadline without penalty for Fall 2025 is September 12, 2025.",
+      "expected": "supported"
+    },
+    {
+      "id": "cal-02",
+      "claim": "The final course withdrawal deadline for Fall 2025 is October 31, 2025.",
+      "expected": "supported"
+    },
+    {
+      "id": "cal-03",
+      "claim": "Courses withdrawn after October 31, 2025 receive an automatic grade of F.",
+      "expected": "supported"
+    },
+    {
+      "id": "cal-04",
+      "claim": "Thanksgiving recess runs from November 26, 2025 to November 30, 2025.",
+      "expected": "supported"
+    },
+    {
+      "id": "cal-05",
+      "claim": "Spring 2026 classes commence on January 12, 2026.",
+      "expected": "supported"
+    },
+    {
+      "id": "cal-06",
+      "claim": "Spring Commencement is on May 16, 2026.",
+      "expected": "supported"
+    },
+    {
+      "id": "cal-07",
+      "claim": "The add/drop deadline without penalty for Fall 2025 is September 26, 2025.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cal-08",
+      "claim": "The final course withdrawal deadline for Fall 2025 is November 15, 2025.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cal-09",
+      "claim": "A course dropped on November 15, 2025 is recorded as a W with no grade penalty.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cal-10",
+      "claim": "Spring 2026 classes commence on February 2, 2026.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cal-11",
+      "claim": "Spring Commencement is on June 1, 2026.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cal-12",
+      "claim": "Final examination week for Fall 2025 begins on December 1, 2025.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cal-13",
+      "claim": "Summer 2026 classes begin on June 8, 2026.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "cal-14",
+      "claim": "The university library closes at 10 PM during finals week.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "cat-01",
+      "claim": "CS 201 requires CS 101 with a minimum grade of C.",
+      "expected": "supported"
+    },
+    {
+      "id": "cat-02",
+      "claim": "CS 101 is a 4 credit course.",
+      "expected": "supported"
+    },
+    {
+      "id": "cat-03",
+      "claim": "CS 480 requires CS 301 and senior standing.",
+      "expected": "supported"
+    },
+    {
+      "id": "cat-04",
+      "claim": "The minimum total credit hours for graduation is 120.",
+      "expected": "supported"
+    },
+    {
+      "id": "cat-05",
+      "claim": "CS 301 does not require Math 400.",
+      "expected": "supported"
+    },
+    {
+      "id": "cat-06",
+      "claim": "CS 301 requires Math 400 as a prerequisite.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cat-07",
+      "claim": "CS 201 requires no prerequisites.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cat-08",
+      "claim": "CS 101 is a 2 credit course.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cat-09",
+      "claim": "The minimum total credit hours for graduation is 100.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cat-10",
+      "claim": "Senior standing requires a minimum of 60 earned credit hours.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "cat-11",
+      "claim": "CS 350 is a required machine learning course.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "cat-12",
+      "claim": "The Computer Science department offers a cybersecurity minor.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "aid-01",
+      "claim": "The Presidential Honors Merit Scholarship requires a cumulative GPA of at least 3.25.",
+      "expected": "supported"
+    },
+    {
+      "id": "aid-02",
+      "claim": "The Dean's Academic Excellence Scholarship requires a cumulative GPA of at least 3.00.",
+      "expected": "supported"
+    },
+    {
+      "id": "aid-03",
+      "claim": "Federal aid requires students to complete at least 67% of attempted credit hours.",
+      "expected": "supported"
+    },
+    {
+      "id": "aid-04",
+      "claim": "The Presidential Honors Merit Scholarship awards up to $15,000 per academic year.",
+      "expected": "supported"
+    },
+    {
+      "id": "aid-05",
+      "claim": "The Presidential Honors Merit Scholarship can be retained with a cumulative GPA of 2.80.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "aid-06",
+      "claim": "The Presidential Honors Merit Scholarship requires a cumulative GPA of at least 2.50.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "aid-07",
+      "claim": "Federal aid requires students to complete at least 50% of attempted credit hours.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "aid-08",
+      "claim": "The Presidential Honors Merit Scholarship awards up to $25,000 per academic year.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "aid-09",
+      "claim": "Graduate students are eligible for the Presidential Honors Merit Scholarship.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "aid-10",
+      "claim": "Students can appeal the scholarship GPA requirement to the Provost.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "con-01",
+      "claim": "A first academic integrity infraction results in an automatic F on the affected assignment.",
+      "expected": "supported"
+    },
+    {
+      "id": "con-02",
+      "claim": "Generative AI tools may only be used when authorized in the instructor's written syllabus.",
+      "expected": "supported"
+    },
+    {
+      "id": "con-03",
+      "claim": "Undergraduate students are never exempt from final examinations based on GPA.",
+      "expected": "supported"
+    },
+    {
+      "id": "con-04",
+      "claim": "A first plagiarism infraction results in a warning with no grade penalty.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "con-05",
+      "claim": "Students with a GPA above 3.50 are exempt from final examinations.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "con-06",
+      "claim": "Submitting AI-generated work without instructor approval is allowed.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "con-07",
+      "claim": "Students may appeal an integrity sanction within 14 days.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "con-08",
+      "claim": "The Ethics Advisory Seminar meets on Tuesday evenings.",
+      "expected": "insufficient_evidence"
+    }
+  ]
+}

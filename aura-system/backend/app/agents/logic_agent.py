@@ -6,7 +6,7 @@ Enforces guardrails from AGENTS.md §6.
 
 from typing import List, Optional
 from app.agents.base import BaseVerificationAgent
-from app.agents.skills import detect_numeric_date_conflict, detect_logical_conflict
+from app.agents.skills import detect_numeric_date_conflict, detect_logical_conflict, assess_claim_against_evidence
 from app.schemas.schemas import Claim, Evidence, VerificationResult
 
 
@@ -34,10 +34,8 @@ class ContradictionAgent(BaseVerificationAgent):
                     rationale="No evidence available for contradiction check."
                 )
 
-            contradicting_refs = []
-            for ev in evidence:
-                if detect_numeric_date_conflict(claim.text, ev.text) or detect_logical_conflict(claim.text, ev.text):
-                    contradicting_refs.append(ev.source_id)
+            verdict, refs, _ = assess_claim_against_evidence(claim.text, evidence)
+            contradicting_refs = refs if verdict == "contradicted" else []
 
             if contradicting_refs:
                 return VerificationResult(
