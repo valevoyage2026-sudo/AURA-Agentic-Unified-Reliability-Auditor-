@@ -81,9 +81,9 @@ export const LandingPage: React.FC = () => {
             onClick={onLogin}
             className="px-4 py-2 text-sm font-semibold rounded-md transition-all cursor-pointer"
             style={{
-              background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
+              background: 'linear-gradient(90deg, #0f3f32, #63b294)',
               color: '#fff',
-              boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
+              boxShadow: '0 4px 10px rgba(30, 123, 94, 0.27)',
             }}
           >
             Sign up
@@ -111,9 +111,9 @@ export const LandingPage: React.FC = () => {
                 onClick={onLogin}
                 className="px-6 py-3 text-sm font-semibold rounded-md transition-all cursor-pointer"
                 style={{
-                  background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
+                  background: 'linear-gradient(90deg, #0f3f32, #63b294)',
                   color: '#fff',
-                  boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
+                  boxShadow: '0 4px 10px rgba(30, 123, 94, 0.27)',
                 }}
               >
                 Check a document
@@ -131,6 +131,7 @@ export const LandingPage: React.FC = () => {
               </button>
             </div>
             
+            <img src="/assets/aura/mountains-hero.jpg" alt="" className="w-full rounded-2xl mt-10" />
             <dl className="grid grid-cols-1 sm:grid-cols-3 gap-8 pt-10 mt-10 border-t" style={{ borderColor: 'var(--line)' }}>
               <div>
                 <dt className="text-xl font-semibold mb-1" style={{ color: 'var(--ink)' }}>Every statement</dt>
@@ -277,9 +278,9 @@ export const LandingPage: React.FC = () => {
                  onClick={onLogin}
                  className="px-9 py-3.5 text-base font-semibold rounded-md transition-all cursor-pointer"
                  style={{
-                   background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
+                   background: 'linear-gradient(90deg, #0f3f32, #63b294)',
                    color: '#fff',
-                   boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
+                   boxShadow: '0 4px 10px rgba(30, 123, 94, 0.27)',
                  }}
                >
                  Get started

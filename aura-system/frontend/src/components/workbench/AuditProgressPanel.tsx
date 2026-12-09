@@ -145,7 +145,7 @@ export const AuditProgressPanel: React.FC<AuditProgressPanelProps> = ({
       className={`rounded-xl border p-4 space-y-3 ${
         isDark
           ? 'bg-navy-900/90 border-navy-800 text-slate-100'
-          : 'bg-white border-[#d3e9ab] text-navy-900 shadow-xs'
+          : 'bg-white border-[#cfe2da] text-navy-900 shadow-xs'
       }`}
     >
       <div className="flex items-center justify-between">
@@ -204,7 +204,7 @@ export const AuditProgressPanel: React.FC<AuditProgressPanelProps> = ({
       )}
 
       {progress.claims.length > 0 && (
-        <div className="pt-2 border-t border-[#e3f2c4] dark:border-navy-800 space-y-1.5" data-testid="audit-progress-claims">
+        <div className="pt-2 border-t border-[#dcebe5] dark:border-navy-800 space-y-1.5" data-testid="audit-progress-claims">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             Statements ({progress.claims.length})
           </div>

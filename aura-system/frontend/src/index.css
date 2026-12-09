@@ -4,16 +4,17 @@
 
 :root {
   --bg: #ffffff;
-  --card: #f3fbe6;
-  --line: #d3e9ab;
-  --ink: #1f3d2b;
-  --txt: #34503c;
-  --mut: #6b8a5a;
-  --or: #3f8a2f;
-  --or2: #8cc63f;
-  --lemon: #f2e96a;
+  --card: #ebf4f1;
+  --line: #cfe2da;
+  --ink: #0f3f32;
+  --txt: #1f2937;
+  --mut: #5b7a70;
+  --or: #1e7b5e;
+  --or2: #63b294;
+  --lemon: #bfe0d2;
+  --icon-bg: #e0eee9;
   --ok: #1f9d55;
-  --nav: #2f6b34;
+  --nav: #0f3f32;
   --err: #c0392b;
 
   --sp-2: 2px;
@@ -32,13 +33,14 @@
   --sp-36: 36px;
 }
 :root[data-theme='dark'], .dark {
-  --bg: #0e1a12;
-  --card: #14241a;
-  --line: #24402c;
-  --ink: #eef5dc;
-  --txt: #cfe0bc;
-  --mut: #86a07a;
-  --nav: #3f8a2f;
+  --icon-bg: #16342c;
+  --bg: #0b1f1a;
+  --card: #102a23;
+  --line: #25443a;
+  --ink: #e7f3ee;
+  --txt: #cfe3da;
+  --mut: #7fa396;
+  --nav: #1e7b5e;
   --err: #c0392b;
 }
 .mount {
@@ -255,12 +257,12 @@ svg.i {
   display: grid;
   place-items: center;
   font-weight: 600;
-  box-shadow: 0 0 0 4px #f1ec9a;
+  box-shadow: 0 0 0 4px #bfe0d2;
   flex-shrink: 0;
 }
 
 .dark .aura-num {
-  box-shadow: 0 0 0 4px #3a4a1a;
+  box-shadow: 0 0 0 4px #1b4a3c;
 }
 
 .aura-hd small {
@@ -327,7 +329,7 @@ svg.i {
   display: flex;
   align-items: center;
   gap: 14px;
-  background: #eef9d8;
+  background: #e3efea;
   border-radius: 4px;
   padding: 10px 14px;
   font-size: 12.5px;
@@ -337,14 +339,14 @@ svg.i {
 }
 
 .dark .aura-foc {
-  background: #1c2f20;
-  color: #cfe0bc;
+  background: #16342c;
+  color: #cfe3da;
 }
 
 .aura-foc b {
   font-size: 10.5px;
   letter-spacing: .1em;
-  background: #e4f4c4;
+  background: #dcebe5;
   padding: 4px 8px;
   border-radius: 3px;
   color: var(--ink);
@@ -353,8 +355,8 @@ svg.i {
 }
 
 .dark .aura-foc b {
-  background: #14241a;
-  color: #eef5dc;
+  background: #102a23;
+  color: #e7f3ee;
 }
 
 .aura-foc span {
@@ -514,10 +516,10 @@ svg.i {
 }
 
 .aura-run .p {
-  background: linear-gradient(90deg, #2f7a2a, #8cc63f);
+  background: linear-gradient(90deg, #0f3f32, #63b294);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 4px 10px rgba(63, 138, 47, 0.27);
+  box-shadow: 0 4px 10px rgba(30, 123, 94, 0.27);
 }
 
 .aura-run .s {
@@ -623,7 +625,7 @@ svg.i {
   margin-left: auto;
   font-weight: 400;
   font-size: 11px;
-  background: #ecf8d0;
+  background: #e3efea;
   color: var(--ok);
   border-radius: 4px;
   padding: 5px 12px;
@@ -678,12 +680,12 @@ svg.i {
   background: var(--or);
   color: #fff;
   border: 0;
-  box-shadow: 0 0 0 4px #f1ec9a;
+  box-shadow: 0 0 0 4px #bfe0d2;
   font-weight: 600;
 }
 
 .dark .aura-st .c i {
-  box-shadow: 0 0 0 4px #3a4a1a;
+  box-shadow: 0 0 0 4px #1b4a3c;
 }
 
 .aura-st small {
@@ -849,12 +851,16 @@ svg.i {
 }
 
 .aura-tabs button.on { box-shadow: inset 0 -3px 0 var(--lemon); }
-.aura-ty.on { box-shadow: inset 0 0 0 0.5px var(--nav), 0 0 0 3px rgba(242, 233, 106, 0.55); }
+.aura-ty.on { box-shadow: inset 0 0 0 0.5px var(--nav), 0 0 0 3px rgba(99, 178, 148, 0.4); }
 
 /* --- Fresh bamboo look: serif titles, pill tag, softer cards --- */
 .aura-serif, .aura-h1 { font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: -0.01em; }
-.aura-pill-tag { display: inline-block; background: #c4e08f; color: #2b5a1e; font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 1; padding: 8px 16px; border-radius: 999px; }
-.dark .aura-pill-tag { background: #2f5a2a; color: #dff1c6; }
+.aura-pill-tag { display: inline-block; background: #8bb377; color: #ffffff; font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 1; padding: 8px 16px; border-radius: 999px; }
+.dark .aura-pill-tag { background: #2d5a45; color: #dcefe6; }
 .aura-card { border-radius: 16px; }
-.aura-ey { display: inline-block; background: #c4e08f; color: #2b5a1e; border-left: 0; border-radius: 999px; padding: 8px 16px; margin-left: 0; font-weight: 600; }
-.dark .aura-ey { background: #2f5a2a; color: #dff1c6; }
+.aura-ey { display: inline-block; background: #8bb377; color: #ffffff; border-left: 0; border-radius: 999px; padding: 8px 16px; margin-left: 0; font-weight: 600; }
+.dark .aura-ey { background: #2d5a45; color: #dcefe6; }
+
+.dark .aura-side-art { display: none; }
+.aura-badge { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-weight: 500; }
+.dark .aura-badge { background: transparent; }

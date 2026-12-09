@@ -76,13 +76,13 @@ export const AgentSidebar: React.FC = () => {
                 style={{
                   padding: '11px 18px',
                   color: isActive ? 'var(--or)' : 'var(--ink)',
-                  background: isActive ? '#e3f3cd' : 'transparent',
+                  background: isActive ? '#d6ebe2' : 'transparent',
                   borderLeft: isActive ? '3px solid var(--or)' : '3px solid transparent',
                   margin: '2px 14px',
                   borderRadius: '10px',
                 }}
               >
-                <span style={{ color: isActive ? 'var(--or)' : 'var(--ink)' }}>
+                <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--icon-bg)', color: 'var(--or)' }}>
                   {renderNavIcon(item.icon, isActive)}
                 </span>
                 <span>{item.label}</span>
@@ -94,14 +94,15 @@ export const AgentSidebar: React.FC = () => {
 
       {/* Mountain Landscape Artwork from assets/aura/mountains.png */}
       <img
-        src="/assets/aura/bamboo-mist.svg"
+        src="/assets/aura/mountains-side.jpg"
         alt="Mountain Landscape"
-        className="mount select-none pointer-events-none"
+        className="mount aura-side-art select-none pointer-events-none"
         style={{
           position: 'absolute',
           left: 0,
           width: '100%',
           bottom: '0px',
+          mixBlendMode: 'multiply',
           display: 'block',
           maskImage: 'linear-gradient(#0000, #000 22%)',
           WebkitMaskImage: 'linear-gradient(#0000, #000 22%)',

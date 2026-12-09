@@ -44,7 +44,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="max-w-md my-auto py-10">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded text-xs font-semibold uppercase tracking-wider mb-4" style={{ background: 'rgba(63, 138, 47, 0.1)', color: 'var(--or)' }}>
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded text-xs font-semibold uppercase tracking-wider mb-4" style={{ background: 'rgba(30, 123, 94, 0.1)', color: 'var(--or)' }}>
             <span className="w-2 h-2 rounded-full" style={{ background: 'var(--or)' }}></span>
             Sign in to AURA
           </div>
@@ -280,8 +280,8 @@ export const LoginPage: React.FC = () => {
               type="submit"
               className="w-full py-2.5 rounded text-xs font-semibold text-white transition-all cursor-pointer mt-2 shadow-xs"
               style={{
-                background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
-                boxShadow: '0 4px 10px rgba(63, 138, 47, 0.25)',
+                background: 'linear-gradient(90deg, #0f3f32, #63b294)',
+                boxShadow: '0 4px 10px rgba(30, 123, 94, 0.25)',
               }}
             >
               {isSignUp ? 'Create account' : `Sign in as ${selectedRole === 'officer' ? 'Reviewer' : 'User'}`}

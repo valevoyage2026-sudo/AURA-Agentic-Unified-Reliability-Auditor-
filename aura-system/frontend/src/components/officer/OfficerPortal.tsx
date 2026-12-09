@@ -295,19 +295,19 @@ export const OfficerPortal: React.FC = () => {
         </div>
 
         {/* Sub-Navigation Tabs */}
-        <div className="flex items-center gap-2 mt-5 pl-3.5">
+        <div className="flex items-center gap-2 mt-5 ml-3.5 border-b" style={{ borderColor: 'var(--line)' }}>
           <button
             type="button"
             onClick={() => setActiveSubTab('vault')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-t-lg text-xs font-semibold transition-all cursor-pointer border ${
               activeSubTab === 'vault'
                 ? 'shadow-xs'
                 : 'hover:opacity-80'
             }`}
             style={{
-              background: activeSubTab === 'vault' ? 'var(--nav)' : 'var(--card)',
+              background: activeSubTab === 'vault' ? 'var(--nav)' : 'transparent',
               color: activeSubTab === 'vault' ? '#fff' : 'var(--ink)',
-              borderColor: activeSubTab === 'vault' ? 'var(--nav)' : 'var(--line)',
+              borderColor: activeSubTab === 'vault' ? 'var(--nav)' : 'transparent',
             }}
           >
             <Database className="w-3.5 h-3.5" />
@@ -317,15 +317,15 @@ export const OfficerPortal: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('telemetry')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-t-lg text-xs font-semibold transition-all cursor-pointer border ${
               activeSubTab === 'telemetry'
                 ? 'shadow-xs'
                 : 'hover:opacity-80'
             }`}
             style={{
-              background: activeSubTab === 'telemetry' ? 'var(--nav)' : 'var(--card)',
+              background: activeSubTab === 'telemetry' ? 'var(--nav)' : 'transparent',
               color: activeSubTab === 'telemetry' ? '#fff' : 'var(--ink)',
-              borderColor: activeSubTab === 'telemetry' ? 'var(--nav)' : 'var(--line)',
+              borderColor: activeSubTab === 'telemetry' ? 'var(--nav)' : 'transparent',
             }}
           >
             <Activity className="w-3.5 h-3.5" />
@@ -384,7 +384,7 @@ export const OfficerPortal: React.FC = () => {
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
                     className="px-4 py-2 rounded text-xs font-semibold text-white flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
-                    style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(63, 138, 47, 0.25)' }}
+                    style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(30, 123, 94, 0.25)' }}
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
                     <span>{uploading ? 'Adding...' : 'Choose a file'}</span>
@@ -490,7 +490,7 @@ export const OfficerPortal: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-3">
-                          <span className="px-2.5 py-1 rounded-full text-[11px] font-medium border" style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--txt)' }}>
+                          <span className="aura-badge">
                             {doc.type}
                           </span>
                         </td>
@@ -498,7 +498,7 @@ export const OfficerPortal: React.FC = () => {
                           {doc.chunks} passages
                         </td>
                         <td className="py-3">
-                          <span className="px-3 py-1 rounded-full text-[11px] font-semibold" style={{ background: doc.trustTier === 1 ? 'rgba(31, 157, 85, 0.1)' : 'rgba(63, 138, 47, 0.1)', color: doc.trustTier === 1 ? 'var(--ok)' : 'var(--or)' }}>
+                          <span className="aura-badge">
                             {doc.trustTier === 1 ? 'Official' : 'Other'}
                           </span>
                         </td>
@@ -509,8 +509,8 @@ export const OfficerPortal: React.FC = () => {
                           {doc.indexedAt}
                         </td>
                         <td className="py-3">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--ok)' }}>
-                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--ok)' }} /> Indexed
+                          <span className="aura-badge" style={{ color: 'var(--ink)' }}>
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--or2)' }} /> Indexed
                           </span>
                         </td>
                         <td className="py-3 text-right">

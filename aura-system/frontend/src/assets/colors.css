@@ -1,3 +1,3 @@
-:root{--bg:#ffffff;--card:#f3fbe6;--line:#d3e9ab;--ink:#1f3d2b;--txt:#34503c;--mut:#6b8a5a;--or:#3f8a2f;--or2:#8cc63f;--ok:#1f9d55;--nav:#2f6b34}
-:root[data-theme=dark]{--bg:#0e1a12;--card:#14241a;--line:#24402c;--ink:#eef5dc;--txt:#cfe0bc;--mut:#86a07a;--nav:#3f8a2f}
+:root{--bg:#ffffff;--card:#ebf4f1;--line:#cfe2da;--ink:#0f3f32;--txt:#1f2937;--mut:#5b7a70;--or:#1e7b5e;--or2:#63b294;--ok:#1f9d55;--nav:#0f3f32}
+:root[data-theme=dark]{--bg:#0b1f1a;--card:#102a23;--line:#25443a;--ink:#e7f3ee;--txt:#cfe3da;--mut:#7fa396;--nav:#1e7b5e}
 .mount{position:absolute;left:0;width:100%;bottom:176px;mask-image:linear-gradient(#0000,#000 22%)}
