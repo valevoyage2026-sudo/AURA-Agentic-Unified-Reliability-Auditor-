@@ -133,8 +133,8 @@ export const LoginPage: React.FC = () => {
           <button
             type="button"
             onClick={() => { setMode(mode === 'create' ? 'signin' : 'create'); setError(''); }}
-            className="text-xs mt-4 cursor-pointer underline"
-            style={{ color: 'var(--or)' }}
+            className="w-full mt-4 py-3 rounded-lg border-2 text-sm font-semibold cursor-pointer transition-colors hover:opacity-90"
+            style={{ borderColor: 'var(--or)', color: 'var(--or)', background: 'transparent' }}
           >
             {mode === 'create' ? 'I already have an account' : 'Create a new organization'}
           </button>
