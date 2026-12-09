@@ -40,7 +40,11 @@ from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
 from app.agents.skills import content_terms, extract_values, split_segments, MIN_COVERAGE
 from app.db.session import SessionLocal, init_db
-from app.db.models import IngestedDocumentDB, ComplianceAuditReportDB
+import logging
+from app.db.models import IngestedDocumentDB, ComplianceAuditReportDB, DEFAULT_ORG_ID
+from app.db import crud as db_crud
+
+logger = logging.getLogger(__name__)
 from app.retrieval.vector_store import VectorRetriever
 
 # Initialize PostgreSQL tables on startup if database is available
@@ -156,7 +160,7 @@ class ComplianceAuditService:
             timestamp=timestamp
         )
 
-    def ingest_document(self, request: DocumentIngestRequest) -> DocumentIngestResponse:
+    def ingest_document(self, request: DocumentIngestRequest, org_id: str = DEFAULT_ORG_ID) -> DocumentIngestResponse:
         """
         Parses and ingests a high-stakes report/document into the AURA knowledge repository.
         """
@@ -172,6 +176,7 @@ class ComplianceAuditService:
         
         INGESTED_DOCUMENTS_STORE[doc_id] = {
             "doc_id": doc_id,
+            "org_id": org_id,
             "title": request.title,
             "domain": request.domain,
             "content": request.content,
@@ -182,11 +187,13 @@ class ComplianceAuditService:
         }
 
         # 1. Persist to PostgreSQL Database if connected
+        version = None
         if SessionLocal is not None:
             try:
                 db = SessionLocal()
                 db_doc = IngestedDocumentDB(
                     doc_id=doc_id,
+                    org_id=org_id,
                     title=request.title,
                     domain=request.domain,
                     content=request.content,
@@ -197,9 +204,12 @@ class ComplianceAuditService:
                 )
                 db.merge(db_doc)
                 db.commit()
+                version = db_crud.record_policy_version(
+                    db, doc_id=doc_id, title=request.title, content=request.content, org_id=org_id
+                )
                 db.close()
             except Exception as db_err:
-                pass
+                logger.warning(f"Policy persistence failed for {doc_id}: {db_err}")
 
         # 2. Ensure Qdrant vector collection exists
         try:
@@ -214,13 +224,29 @@ class ComplianceAuditService:
             total_chunks=len(raw_chunks),
             source_trust_tier=request.source_trust_tier,
             status="ingested_and_indexed",
-            timestamp=timestamp
+            timestamp=timestamp,
+            version=version,
         )
+
+    def _current_policy_versions(self, org_id: str) -> Dict[str, int]:
+        """Active policy versions for an organization, recorded on every audit."""
+        if SessionLocal is None:
+            return {}
+        try:
+            db = SessionLocal()
+            try:
+                return db_crud.get_policy_versions(db, org_id)
+            finally:
+                db.close()
+        except Exception as err:
+            logger.warning(f"Could not read policy versions: {err}")
+            return {}
 
     def audit_report(
         self,
         request: AuditReportRequest,
         on_claim_verified: Optional[Callable[[Dict], None]] = None,
+        org_id: str = DEFAULT_ORG_ID,
     ) -> ComplianceAuditReport:
         """
         Executes an enterprise compliance audit on a high-stakes document or report.
@@ -414,7 +440,9 @@ class ComplianceAuditService:
             unreliable_claims_count=unreliable_cnt,
             claims_breakdown=claims_breakdown,
             audit_hash=audit_hash,
-            timestamp=timestamp
+            timestamp=timestamp,
+            org_id=org_id,
+            policy_versions=self._current_policy_versions(org_id),
         )
         
         COMPLIANCE_AUDIT_STORE[trace_id] = report
@@ -435,13 +463,15 @@ class ComplianceAuditService:
                     unreliable_claims_count=report.unreliable_claims_count,
                     claims_breakdown=report.claims_breakdown,
                     audit_hash=report.audit_hash,
-                    timestamp=report.timestamp
+                    timestamp=report.timestamp,
+                    org_id=report.org_id,
+                    policy_versions=report.policy_versions,
                 )
                 db.merge(db_report)
                 db.commit()
                 db.close()
             except Exception as db_err:
-                pass
+                logger.warning(f"Audit report persistence failed for {report.trace_id}: {db_err}")
 
         return report
 
@@ -637,11 +667,13 @@ class ComplianceAuditService:
                 db = SessionLocal()
                 db_doc = db.query(IngestedDocumentDB).filter(IngestedDocumentDB.doc_id == doc_id).first()
                 if db_doc:
+                    org = db_doc.org_id
                     db.delete(db_doc)
                     db.commit()
+                    db_crud.deactivate_policy(db, doc_id, org)
                 db.close()
-            except Exception:
-                pass
+            except Exception as db_err:
+                logger.warning(f"Policy removal persistence failed for {doc_id}: {db_err}")
 
         return DeleteDocumentResponse(
             doc_id=doc_id,

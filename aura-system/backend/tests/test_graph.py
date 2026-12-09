@@ -20,7 +20,6 @@ from app.graph.workflow import (
     evaluate_node,
     repair_node,
     response_node,
-    generate_candidate_node,
     check_evidence_availability,
     route_after_evaluate,
     route_after_repair,
@@ -463,7 +462,7 @@ def test_adversarial_always_borderline_loop_termination():
 
     initial_state = AuraState(
         original_text="Adversarial claim text that remains borderline.",
-        mode="generate_and_audit",
+        mode="audit_only",
         max_iterations=2,
         trace_id="trace-adversarial"
     )
@@ -512,48 +511,6 @@ def test_verify_node_pairwise_contradiction():
     assert contra_res.agent == "contradiction"
 
 
-def test_generate_candidate_node_modes():
-    """
-    Task 2 Test 13: Verify generate_candidate_node behavior across the two modes:
-    - In 'generate_and_audit': synthesizes candidate response for a user query.
-    - In 'audit_only': passes through document text without alteration.
-    """
-    # 1. Test audit_only mode
-    state_audit = AuraState(
-        original_text="Existing report text to audit.",
-        mode="audit_only",
-        trace_id="trace-audit-mode"
-    )
-    res_audit = generate_candidate_node(state_audit)
-    assert res_audit == {}
-
-    # 2. Test generate_and_audit mode
-    state_gen = AuraState(
-        original_text="What was the date of the Moon landing?",
-        mode="generate_and_audit",
-        trace_id="trace-gen-mode"
-    )
-    mock_retriever = MagicMock()
-    mock_retriever.retrieve.return_value = {
-        "evidence": [
-            Evidence(
-                source_id="apollo_doc",
-                text="The Apollo 11 moon landing occurred on July 20, 1969.",
-                retrieval_method="vector",
-                confidence=0.95,
-                source_trust_tier=1
-            )
-        ]
-    }
-    with patch("app.graph.workflow.HybridRetriever", return_value=mock_retriever):
-        res_gen = generate_candidate_node(state_gen)
-
-    assert "query" in res_gen
-    assert res_gen["query"] == "What was the date of the Moon landing?"
-    assert "candidate_text" in res_gen
-    assert len(res_gen["candidate_text"]) > 0
-
-
 def test_mode_audit_only_single_pass():
     """
     Task 2 Test 14: In 'audit_only' mode, ensure route_after_repair routes directly
@@ -569,17 +526,6 @@ def test_mode_audit_only_single_pass():
     )
     # Even if edits were made, audit_only mode does not re-check: routes to response
     assert route_after_repair(state_audit) == "to_response"
-
-    state_gen = AuraState(
-        original_text="Some query response.",
-        mode="generate_and_audit",
-        iteration=1,
-        max_iterations=2,
-        edits=[{"claim_id": "c1", "action": "rewritten"}],
-        trace_id="t-gen"
-    )
-    # In generate_and_audit mode, it loops back to plan for re-check
-    assert route_after_repair(state_gen) == "to_recheck"
 
 
 # --- Dynamic Temporal Graph Expiration Tests (DEV2-R2) ---

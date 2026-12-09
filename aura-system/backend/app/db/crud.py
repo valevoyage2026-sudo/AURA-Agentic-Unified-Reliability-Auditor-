@@ -2,10 +2,13 @@
 Database CRUD utilities and audit log persistence for AURA (AGENTS.md §10.2).
 """
 
+import hashlib
 import logging
 from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
-from app.db.models import Base, AuditLog, VerificationAudit
+from app.db.models import (
+    Base, AuditLog, VerificationAudit, PolicyVersionDB, ReviewDecisionDB, DEFAULT_ORG_ID,
+)
 from app.schemas.schemas import AuraState
 
 logger = logging.getLogger(__name__)
@@ -128,3 +131,99 @@ def get_audit_by_trace_id(db: Session, trace_id: str) -> Dict[str, Any]:
             for log in logs
         ]
     }
+
+
+# --- Policy versions -------------------------------------------------------------
+
+def record_policy_version(
+    db: Session, doc_id: str, title: str, content: str, org_id: str = DEFAULT_ORG_ID
+) -> int:
+    """
+    Records a policy version and returns its number.
+    Identical content keeps the current version; changed content creates the next one.
+    """
+    content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    latest = (
+        db.query(PolicyVersionDB)
+        .filter(PolicyVersionDB.org_id == org_id, PolicyVersionDB.doc_id == doc_id)
+        .order_by(PolicyVersionDB.version.desc())
+        .first()
+    )
+    if latest and latest.content_hash == content_hash:
+        if not latest.active:
+            latest.active = True
+            db.commit()
+        return latest.version
+
+    version = (latest.version + 1) if latest else 1
+    db.add(PolicyVersionDB(
+        org_id=org_id, doc_id=doc_id, version=version,
+        title=title, content_hash=content_hash, active=True,
+    ))
+    db.commit()
+    return version
+
+
+def get_policy_versions(db: Session, org_id: str = DEFAULT_ORG_ID) -> Dict[str, int]:
+    """Latest version of every active policy for an organization: {doc_id: version}."""
+    rows = (
+        db.query(PolicyVersionDB)
+        .filter(PolicyVersionDB.org_id == org_id, PolicyVersionDB.active.is_(True))
+        .all()
+    )
+    latest: Dict[str, int] = {}
+    for row in rows:
+        if row.version > latest.get(row.doc_id, 0):
+            latest[row.doc_id] = row.version
+    return latest
+
+
+def deactivate_policy(db: Session, doc_id: str, org_id: str = DEFAULT_ORG_ID) -> None:
+    """Marks every version of a policy inactive. History is kept."""
+    db.query(PolicyVersionDB).filter(
+        PolicyVersionDB.org_id == org_id, PolicyVersionDB.doc_id == doc_id
+    ).update({"active": False})
+    db.commit()
+
+
+# --- Reviewer decisions ----------------------------------------------------------
+
+REVIEW_DECISIONS = {"confirm", "override"}
+
+
+def save_review_decision(
+    db: Session,
+    trace_id: str,
+    claim_id: str,
+    reviewer: str,
+    original_verdict: str,
+    decision: str,
+    reason: Optional[str] = None,
+    new_verdict: Optional[str] = None,
+    org_id: str = DEFAULT_ORG_ID,
+) -> ReviewDecisionDB:
+    """Appends a reviewer decision. An override needs a new verdict and a reason."""
+    if decision not in REVIEW_DECISIONS:
+        raise ValueError("decision must be 'confirm' or 'override'")
+    if decision == "override" and (not new_verdict or not (reason or "").strip()):
+        raise ValueError("an override needs a new verdict and a reason")
+
+    rec = ReviewDecisionDB(
+        org_id=org_id, trace_id=trace_id, claim_id=claim_id, reviewer=reviewer,
+        original_verdict=original_verdict, decision=decision,
+        new_verdict=new_verdict if decision == "override" else None,
+        reason=reason,
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+def list_review_decisions(
+    db: Session, org_id: str = DEFAULT_ORG_ID, trace_id: Optional[str] = None
+) -> List[ReviewDecisionDB]:
+    q = db.query(ReviewDecisionDB).filter(ReviewDecisionDB.org_id == org_id)
+    if trace_id:
+        q = q.filter(ReviewDecisionDB.trace_id == trace_id)
+    return q.order_by(ReviewDecisionDB.id.asc()).all()
