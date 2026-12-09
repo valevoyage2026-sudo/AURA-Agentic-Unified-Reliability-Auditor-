@@ -1,6 +1,8 @@
 """Sign-in endpoints: login, current user, and a development-only demo login."""
 
+import re
 import time
+import secrets
 from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.auth import (
-    AuthenticatedUser, create_access_token, get_current_user, hash_password, verify_password,
+    AuthenticatedUser, create_access_token, get_current_user, hash_password, require_reviewer, verify_password,
 )
 from app.core.config import settings
 from app.db import crud
@@ -106,3 +108,58 @@ def demo_login(req: DemoLoginRequest, db: Session = Depends(get_db)):
         name = "Demo Reviewer" if req.role == "reviewer" else "Demo User"
         user = crud.create_user(db, email, name, req.role, "default", password_hash=hash_password("demo-not-used"))
     return _session(db, user)
+
+
+class RegisterOrgRequest(BaseModel):
+    org_name: str
+    policy_pack: str = "registrar"
+    name: str
+    email: str
+    password: str
+
+
+class AddMemberRequest(BaseModel):
+    name: str
+    email: str
+    role: Literal["user", "reviewer"] = "user"
+    password: str
+
+
+def _check_password(password: str) -> None:
+    if len(password) < 8:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Password must be at least 8 characters.")
+
+
+def _slug(name: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:48] or "org"
+    return base if len(base) >= 2 else f"{base}-org"
+
+
+@router.post("/register-org", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
+def register_org(req: RegisterOrgRequest, db: Session = Depends(get_db)):
+    """Creates a new organization and its first reviewer account, then signs that reviewer in."""
+    _check_password(req.password)
+    if crud.get_user_by_email(db, req.email):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+    org_id = _slug(req.org_name)
+    if crud.get_organization(db, org_id) or org_id == "default":
+        org_id = f"{org_id[:55]}-{secrets.token_hex(3)}"
+    try:
+        crud.create_organization(db, org_id, req.org_name.strip(), req.policy_pack)
+        user = crud.create_user(db, req.email, req.name.strip(), "reviewer", org_id, password_hash=hash_password(req.password))
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(err))
+    return _session(db, user)
+
+
+@router.post("/members", status_code=status.HTTP_201_CREATED)
+def add_member(req: AddMemberRequest, admin: AuthenticatedUser = Depends(require_reviewer), db: Session = Depends(get_db)):
+    """Reviewer only: adds a user or reviewer to the reviewer's own organization."""
+    _check_password(req.password)
+    if crud.get_user_by_email(db, req.email):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+    try:
+        user = crud.create_user(db, req.email, req.name.strip(), req.role, admin.org_id, password_hash=hash_password(req.password))
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(err))
+    return {"email": user.email, "name": user.name, "role": user.role, "org_id": user.org_id}

@@ -61,3 +61,16 @@ export async function restoreSession(): Promise<SessionData | null> {
   const res = await apiFetch('/v1/auth/me');
   return res.ok ? res.json() : null;
 }
+
+export async function registerOrg(input: { org_name: string; name: string; email: string; password: string }): Promise<SessionData> {
+  const res = await fetch(`${API_URL}/v1/auth/register-org`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, policy_pack: 'registrar' }),
+  });
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => ({}))).detail;
+    throw new Error(typeof detail === 'string' ? detail : 'Could not create the organization.');
+  }
+  return res.json();
+}

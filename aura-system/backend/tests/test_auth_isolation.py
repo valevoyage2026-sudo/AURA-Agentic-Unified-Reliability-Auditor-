@@ -100,3 +100,21 @@ def test_reviewer_queue_and_decision():
     assert client.get("/v1/reviews", headers=h).json()["total"] == queue["total"] - 1
     assert client.post(f"/v1/reviews/{item['trace_id']}/{item['claim_id']}", headers=auth_headers("reviewer", "other-org"),
                        json={"decision": "confirm"}).status_code == 404
+
+
+def test_register_org_and_add_member():
+    stamp = int(time.time() * 1000)
+    body = {"org_name": f"Acme Records {stamp}", "name": "Ada", "email": f"ada{stamp}@acme.io", "password": "longenough1"}
+    r = client.post("/v1/auth/register-org", json=body)
+    assert r.status_code == 201
+    data = r.json()
+    assert data["user"]["role"] == "reviewer" and data["organization"]["name"].startswith("Acme")
+    org_id = data["organization"]["org_id"]
+    h = {"Authorization": f"Bearer {data['access_token']}"}
+    assert client.post("/v1/auth/register-org", json=body).status_code == 409
+    assert client.post("/v1/auth/register-org", json={**body, "email": "x@y.io", "password": "short"}).status_code == 422
+    m = client.post("/v1/auth/members", headers=h, json={"name": "Bo", "email": f"bo{stamp}@acme.io", "role": "user", "password": "longenough1"})
+    assert m.status_code == 201 and m.json()["org_id"] == org_id
+    assert client.post("/v1/auth/members", headers=auth_headers("user"), json={"name": "C", "email": "c@acme.io", "password": "longenough1"}).status_code == 403
+    login = client.post("/v1/auth/login", json={"email": f"bo{stamp}@acme.io", "password": "longenough1"})
+    assert login.json()["organization"]["org_id"] == org_id
