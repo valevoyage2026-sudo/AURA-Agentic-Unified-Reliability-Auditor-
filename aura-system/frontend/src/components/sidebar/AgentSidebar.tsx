@@ -54,15 +54,13 @@ export const AgentSidebar: React.FC = () => {
     >
       {/* Top Workspace Navigation Links */}
       <div>
-        <h6
-          className="font-medium text-[11px] tracking-[0.14em] uppercase"
-          style={{
-            color: 'var(--txt)',
-            padding: '22px 30px 14px',
-          }}
-        >
-          {isOfficer ? 'Reviewer' : 'Your workspace'}
-        </h6>
+        <div className="flex items-center gap-3" style={{ padding: '24px 28px 22px' }}>
+          <img src="/assets/aura/logo.svg" alt="" className="w-11 h-10 shrink-0" />
+          <div>
+            <b className="block text-[26px] font-light tracking-[0.3em] leading-none" style={{ color: 'var(--ink)' }}>AURA</b>
+            <small className="block mt-1.5 text-[10.5px] tracking-wide" style={{ color: 'var(--mut)' }}>Audit · Verify · Trust</small>
+          </div>
+        </div>
 
         <nav className="flex flex-col">
           {navItems.map((item) => {
@@ -76,12 +74,12 @@ export const AgentSidebar: React.FC = () => {
                   isActive ? 'on' : ''
                 }`}
                 style={{
-                  padding: isActive ? '13px 36px 13px 23px' : '13px 36px',
+                  padding: '11px 18px',
                   color: isActive ? 'var(--or)' : 'var(--ink)',
-                  background: isActive ? 'linear-gradient(90deg, #fbe3cf, #fbeee2)' : 'transparent',
+                  background: isActive ? '#e3f3cd' : 'transparent',
                   borderLeft: isActive ? '3px solid var(--or)' : '3px solid transparent',
-                  margin: isActive ? '0 12px 0 10px' : '0',
-                  borderRadius: isActive ? '2px' : '0',
+                  margin: '2px 14px',
+                  borderRadius: '10px',
                 }}
               >
                 <span style={{ color: isActive ? 'var(--or)' : 'var(--ink)' }}>
@@ -96,14 +94,14 @@ export const AgentSidebar: React.FC = () => {
 
       {/* Mountain Landscape Artwork from assets/aura/mountains.png */}
       <img
-        src="/assets/aura/mountains.png"
+        src="/assets/aura/bamboo-mist.svg"
         alt="Mountain Landscape"
         className="mount select-none pointer-events-none"
         style={{
           position: 'absolute',
           left: 0,
           width: '100%',
-          bottom: '176px',
+          bottom: '0px',
           display: 'block',
           maskImage: 'linear-gradient(#0000, #000 22%)',
           WebkitMaskImage: 'linear-gradient(#0000, #000 22%)',

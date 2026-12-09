@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><path d="M22 3L3 41h9l10-21z" fill="#12305a"/><path d="M22 3l19 38h-9L22 20z" fill="#e8620c"/><path d="M14 41l8-14 8 14z" fill="#f4a14a"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 56" role="img" aria-label="AURA">
+  <path d="M2 52 L26 8 L50 52 Z" fill="#1f6b3a"/>
+  <path d="M28 52 L44 22 L62 52 Z" fill="#5faa4a"/>
+  <path d="M26 8 L33 21 L26 17 L19 21 Z" fill="#b6dc6e"/>
+</svg>

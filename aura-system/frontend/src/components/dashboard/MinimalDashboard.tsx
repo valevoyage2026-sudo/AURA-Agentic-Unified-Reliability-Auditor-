@@ -187,7 +187,7 @@ export const MinimalDashboard: React.FC = () => {
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>
               Conflicts found
             </span>
-            <div className="p-1.5 rounded-md" style={{ background: 'rgba(217, 86, 11, 0.1)', color: 'var(--or)' }}>
+            <div className="p-1.5 rounded-md" style={{ background: 'rgba(63, 138, 47, 0.1)', color: 'var(--or)' }}>
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
@@ -197,7 +197,7 @@ export const MinimalDashboard: React.FC = () => {
             </span>
             <span
               className="text-xs font-semibold px-2 py-0.5 rounded border"
-              style={{ background: 'rgba(217, 86, 11, 0.08)', color: 'var(--or)', borderColor: 'rgba(217, 86, 11, 0.25)' }}
+              style={{ background: 'rgba(63, 138, 47, 0.08)', color: 'var(--or)', borderColor: 'rgba(63, 138, 47, 0.25)' }}
             >
               Needs review
             </span>
@@ -272,9 +272,9 @@ export const MinimalDashboard: React.FC = () => {
               onClick={() => auraStore.setActiveTab('AuditWorkbench')}
               className="px-3.5 py-1.5 rounded-md font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               style={{
-                background: 'linear-gradient(90deg, #c94a05, #f08a2c)',
+                background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
                 color: '#fff',
-                boxShadow: '0 4px 10px rgba(217, 86, 11, 0.27)',
+                boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
               }}
             >
               Check a document <ArrowUpRight className="w-3.5 h-3.5" />
@@ -328,9 +328,9 @@ export const MinimalDashboard: React.FC = () => {
                               borderColor: 'rgba(31, 157, 85, 0.25)',
                             }
                           : {
-                              background: 'rgba(217, 86, 11, 0.1)',
+                              background: 'rgba(63, 138, 47, 0.1)',
                               color: 'var(--or)',
-                              borderColor: 'rgba(217, 86, 11, 0.25)',
+                              borderColor: 'rgba(63, 138, 47, 0.25)',
                             }
                       }
                     >

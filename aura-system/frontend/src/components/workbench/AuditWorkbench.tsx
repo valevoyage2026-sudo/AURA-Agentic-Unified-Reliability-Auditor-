@@ -1085,7 +1085,7 @@ export const AuditWorkbench: React.FC = () => {
           {/* When Audit Report is active and user wants to inspect verified breakdown */}
           {auditReport && (
             <div className={`p-5 rounded-lg border flex flex-col gap-3 ${
-              isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5] shadow-xs'
+              isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#d3e9ab] shadow-xs'
             }`}>
               {/* Live Progress Panel (shown only when a stream is connected) */}
               {liveProgress && (
@@ -1093,7 +1093,7 @@ export const AuditWorkbench: React.FC = () => {
               )}
 
               {/* Header with Export */}
-              <div className="flex items-center justify-between pb-2 border-b border-[#F0EBE0] dark:border-navy-800">
+              <div className="flex items-center justify-between pb-2 border-b border-[#e3f2c4] dark:border-navy-800">
                 <span className="text-xs font-bold text-navy-900 dark:text-slate-100 uppercase tracking-wider">
                   Your results
                 </span>
@@ -1101,13 +1101,13 @@ export const AuditWorkbench: React.FC = () => {
                   <button
                     onClick={() => handleExportCertificate('pdf')}
                     disabled={exportingPdf}
-                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#d3e9ab] dark:border-navy-800 rounded bg-[#f3fbe6] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Download className="w-3 h-3 text-slate-500" /> {exportingPdf ? 'Preparing...' : 'Download report'}
                   </button>
                   <button
                     onClick={() => handleExportCertificate('json')}
-                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#d3e9ab] dark:border-navy-800 rounded bg-[#f3fbe6] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                   >
                     <Download className="w-3 h-3 text-slate-500" /> Data file
                   </button>
@@ -1115,7 +1115,7 @@ export const AuditWorkbench: React.FC = () => {
               </div>
 
               <div className={`p-3 rounded-lg border flex items-center justify-between ${
-                isDark ? 'bg-navy-950 border-navy-800' : 'bg-ivory-50 border-[#E8E2D5]'
+                isDark ? 'bg-navy-950 border-navy-800' : 'bg-ivory-50 border-[#d3e9ab]'
               }`}>
                 <div>
                   <div className="text-[11px] text-slate-500 font-medium">Policy match</div>
@@ -1149,7 +1149,7 @@ export const AuditWorkbench: React.FC = () => {
               </div>
 
               {/* Triage Filter Pills */}
-              <div className="flex items-center gap-1.5 border-b border-[#F0EBE0] dark:border-navy-800 pb-2">
+              <div className="flex items-center gap-1.5 border-b border-[#e3f2c4] dark:border-navy-800 pb-2">
                 <button
                   onClick={() => setFilterVerdict('all')}
                   className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
@@ -1201,7 +1201,7 @@ export const AuditWorkbench: React.FC = () => {
                             : 'bg-white border-navy-900 ring-1 ring-navy-900'
                           : isDark
                           ? 'bg-navy-950 border-navy-800 hover:border-slate-700'
-                          : 'bg-white border-[#E8E2D5] hover:border-slate-400'
+                          : 'bg-white border-[#d3e9ab] hover:border-slate-400'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -1243,7 +1243,7 @@ export const AuditWorkbench: React.FC = () => {
                       </p>
 
                       <div className={`p-2 rounded text-[11px] leading-relaxed flex items-start gap-1.5 ${
-                        isDark ? 'bg-navy-950 text-slate-300' : 'bg-ivory-50 text-slate-700 border border-[#E8E2D5]'
+                        isDark ? 'bg-navy-950 text-slate-300' : 'bg-ivory-50 text-slate-700 border border-[#d3e9ab]'
                       }`}>
                         <Info className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                         <div>{item.human_explanation || item.rationale}</div>
@@ -1254,7 +1254,7 @@ export const AuditWorkbench: React.FC = () => {
 
                       {/* Expanded Evidence Details */}
                       {isExpanded && item.evidence_details && item.evidence_details.length > 0 && (
-                        <div className="flex flex-col gap-1.5 pt-2 border-t border-[#F0EBE0] dark:border-navy-800">
+                        <div className="flex flex-col gap-1.5 pt-2 border-t border-[#e3f2c4] dark:border-navy-800">
                           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                             Policy source
                           </span>
@@ -1262,7 +1262,7 @@ export const AuditWorkbench: React.FC = () => {
                             {item.evidence_details.map((ev, eIdx) => (
                               <div
                                 key={eIdx}
-                                className="p-2 rounded border border-[#E8E2D5] dark:border-navy-800 bg-[#FAF8F3] dark:bg-navy-950 text-[11px] flex flex-col gap-0.5"
+                                className="p-2 rounded border border-[#d3e9ab] dark:border-navy-800 bg-[#f3fbe6] dark:bg-navy-950 text-[11px] flex flex-col gap-0.5"
                               >
                                 <div className="flex items-center justify-between">
                                   <span className="font-bold text-navy-900 dark:text-slate-200">{ev.title}</span>

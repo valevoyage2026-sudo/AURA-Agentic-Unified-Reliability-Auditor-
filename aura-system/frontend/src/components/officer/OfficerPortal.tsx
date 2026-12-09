@@ -277,21 +277,11 @@ export const OfficerPortal: React.FC = () => {
     <div className="flex-1 flex flex-col h-full overflow-y-auto" style={{ background: 'var(--bg)', color: 'var(--txt)' }}>
       {/* Page Heading Block (exact aura.html measurements: padding 22 24 30 22) */}
       <div className="relative border-b" style={{ padding: '22px 24px 20px 22px', borderColor: 'var(--line)' }}>
-        <div
-          className="ey text-[11px] font-semibold tracking-[0.15em] uppercase leading-none"
-          style={{
-            color: 'var(--or)',
-            borderLeft: '3px solid var(--or)',
-            paddingLeft: '30px',
-            marginLeft: '-22px',
-          }}
-        >
-          REVIEWER
-        </div>
+        <span className="aura-pill-tag">REVIEWER</span>
 
         <div className="flex items-center justify-between mt-2.5 pl-3.5">
           <div>
-            <h1 className="text-[28px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--ink)' }}>
+            <h1 className="aura-serif text-[44px] leading-tight" style={{ color: 'var(--ink)' }}>
               Policy Library
             </h1>
             <p className="text-[14px] mt-0.5" style={{ color: 'var(--txt)' }}>
@@ -309,7 +299,7 @@ export const OfficerPortal: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('vault')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-semibold transition-all cursor-pointer border ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
               activeSubTab === 'vault'
                 ? 'shadow-xs'
                 : 'hover:opacity-80'
@@ -327,7 +317,7 @@ export const OfficerPortal: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('telemetry')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-semibold transition-all cursor-pointer border ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
               activeSubTab === 'telemetry'
                 ? 'shadow-xs'
                 : 'hover:opacity-80'
@@ -370,7 +360,7 @@ export const OfficerPortal: React.FC = () => {
             {/* Action Bar: Upload File + Ingest URL */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Document File Uploader */}
-              <div className="p-4 rounded-lg border flex flex-col justify-between gap-3" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="p-4 rounded-2xl border flex flex-col justify-between gap-3" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
                     <UploadCloud className="w-4 h-4" style={{ color: 'var(--or)' }} />
@@ -394,7 +384,7 @@ export const OfficerPortal: React.FC = () => {
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
                     className="px-4 py-2 rounded text-xs font-semibold text-white flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
-                    style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(217, 86, 11, 0.25)' }}
+                    style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(63, 138, 47, 0.25)' }}
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
                     <span>{uploading ? 'Adding...' : 'Choose a file'}</span>
@@ -406,7 +396,7 @@ export const OfficerPortal: React.FC = () => {
               </div>
 
               {/* Web Policy Ingester */}
-              <div className="p-4 rounded-lg border flex flex-col justify-between gap-3" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="p-4 rounded-2xl border flex flex-col justify-between gap-3" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
                     <Globe className="w-4 h-4" style={{ color: 'var(--nav)' }} />
@@ -440,7 +430,7 @@ export const OfficerPortal: React.FC = () => {
             </div>
 
             {/* Inventory Table Card */}
-            <div className="p-5 rounded-lg border flex flex-col gap-4" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+            <div className="p-5 rounded-2xl border flex flex-col gap-4" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
               <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--line)' }}>
                 <div className="flex items-center gap-2">
                   <Database className="w-4 h-4" style={{ color: 'var(--ink)' }} />
@@ -500,7 +490,7 @@ export const OfficerPortal: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-3">
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono border" style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--txt)' }}>
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-medium border" style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--txt)' }}>
                             {doc.type}
                           </span>
                         </td>
@@ -508,7 +498,7 @@ export const OfficerPortal: React.FC = () => {
                           {doc.chunks} passages
                         </td>
                         <td className="py-3">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: doc.trustTier === 1 ? 'rgba(31, 157, 85, 0.1)' : 'rgba(217, 86, 11, 0.1)', color: doc.trustTier === 1 ? 'var(--ok)' : 'var(--or)' }}>
+                          <span className="px-3 py-1 rounded-full text-[11px] font-semibold" style={{ background: doc.trustTier === 1 ? 'rgba(31, 157, 85, 0.1)' : 'rgba(63, 138, 47, 0.1)', color: doc.trustTier === 1 ? 'var(--ok)' : 'var(--or)' }}>
                             {doc.trustTier === 1 ? 'Official' : 'Other'}
                           </span>
                         </td>
@@ -547,25 +537,25 @@ export const OfficerPortal: React.FC = () => {
           <div className="flex flex-col gap-5">
             {/* Top Metric Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="p-4 rounded-2xl border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Documents checked</span>
                 <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ink)' }}>{metrics.total_audits}</div>
                 <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--ok)' }}>All time</span>
               </div>
 
-              <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="p-4 rounded-2xl border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Statements that match policy</span>
                 <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ok)' }}>{(metrics.overall_reliability_rate * 100).toFixed(1)}%</div>
                 <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--mut)' }}>Share of checked statements</span>
               </div>
 
-              <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="p-4 rounded-2xl border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Conflicts found</span>
                 <div className="text-2xl font-bold mt-2" style={{ color: 'var(--or)' }}>{metrics.contradictions_intercepted}</div>
                 <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--or)' }}>Statements that conflict with a policy</span>
               </div>
 
-              <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="p-4 rounded-2xl border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Policies in the library</span>
                 <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ink)' }}>{documents.length}</div>
                 <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--ok)' }}>Ready to use</span>

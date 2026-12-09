@@ -81,9 +81,9 @@ export const LandingPage: React.FC = () => {
             onClick={onLogin}
             className="px-4 py-2 text-sm font-semibold rounded-md transition-all cursor-pointer"
             style={{
-              background: 'linear-gradient(90deg, #c94a05, #f08a2c)',
+              background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
               color: '#fff',
-              boxShadow: '0 4px 10px rgba(217, 86, 11, 0.27)',
+              boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
             }}
           >
             Sign up
@@ -111,9 +111,9 @@ export const LandingPage: React.FC = () => {
                 onClick={onLogin}
                 className="px-6 py-3 text-sm font-semibold rounded-md transition-all cursor-pointer"
                 style={{
-                  background: 'linear-gradient(90deg, #c94a05, #f08a2c)',
+                  background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
                   color: '#fff',
-                  boxShadow: '0 4px 10px rgba(217, 86, 11, 0.27)',
+                  boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
                 }}
               >
                 Check a document
@@ -277,9 +277,9 @@ export const LandingPage: React.FC = () => {
                  onClick={onLogin}
                  className="px-9 py-3.5 text-base font-semibold rounded-md transition-all cursor-pointer"
                  style={{
-                   background: 'linear-gradient(90deg, #c94a05, #f08a2c)',
+                   background: 'linear-gradient(90deg, #2f7a2a, #8cc63f)',
                    color: '#fff',
-                   boxShadow: '0 4px 10px rgba(217, 86, 11, 0.27)',
+                   boxShadow: '0 4px 10px rgba(63, 138, 47, 0.27)',
                  }}
                >
                  Get started
