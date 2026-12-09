@@ -1,5 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
+  AuditProgressPanel,
+  AuditProgressState,
+  createInitialAuditProgressState,
+  reduceAuditProgressEvent,
+} from './AuditProgressPanel';
+import {
   ShieldCheck,
   FileText,
   UploadCloud,
@@ -311,6 +317,8 @@ export const AuditWorkbench: React.FC = () => {
   const [auditReport, setAuditReport] = useState<AuditReportData | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [exportedCert, setExportedCert] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [liveProgress, setLiveProgress] = useState<AuditProgressState | null>(null);
 
   // Interaction State
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
@@ -437,8 +445,10 @@ export const AuditWorkbench: React.FC = () => {
     formData.append('file', file);
     formData.append('domain', domain);
 
+    setLiveProgress(createInitialAuditProgressState());
+
     try {
-      const res = await safeFetch('/v1/documents/verify_upload', {
+      const res = await safeFetch('/v1/documents/verify_upload/stream', {
         method: 'POST',
         body: formData,
       });
@@ -446,8 +456,81 @@ export const AuditWorkbench: React.FC = () => {
       if (!res.ok) {
         throw new Error(`Upload audit failed with status ${res.status}`);
       }
+      if (!res.body) {
+        throw new Error('Streaming response body is unavailable.');
+      }
 
-      const data: AuditReportData = await res.json();
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let completedReport: AuditReportData | null = null;
+      let streamFailedMessage: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          const lines = frame.split('\n');
+          let eventName = 'message';
+          let dataLine = '';
+          for (const line of lines) {
+            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+            if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+          }
+          if (!dataLine) continue;
+
+          const payload = JSON.parse(dataLine);
+          if (eventName === 'planning' || eventName === 'verifying') {
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'stage_update',
+                stageId: eventName,
+                label: eventName === 'planning' ? 'Planning Claims' : 'Verifying Claims',
+                status: payload.status ?? 'active',
+                detail: payload.detail,
+              }),
+            );
+          } else if (eventName === 'claim_update') {
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'claim_update',
+                claimId: payload.claim_id,
+                text: payload.text,
+                status: payload.verdict ?? 'verifying',
+              }),
+            );
+          } else if (eventName === 'completed' && payload.report) {
+            completedReport = payload.report as AuditReportData;
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'completed',
+              }),
+            );
+          } else if (eventName === 'failed') {
+            streamFailedMessage = payload.error || 'Audit stream failed.';
+            setLiveProgress((prev) =>
+              reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
+                kind: 'failed',
+                errorMessage: streamFailedMessage!,
+              }),
+            );
+          }
+        }
+      }
+
+      if (streamFailedMessage) {
+        throw new Error(streamFailedMessage);
+      }
+      if (!completedReport) {
+        throw new Error('Audit stream disconnected before completing.');
+      }
+
+      const data = completedReport;
       setAuditReport(data);
       setDocTitle(data.document_title || `Audit: ${file.name}`);
       if (data.claims_breakdown && data.claims_breakdown.length > 0) {
@@ -458,8 +541,17 @@ export const AuditWorkbench: React.FC = () => {
         message: `Audited "${file.name}": ${data.total_claims} claims evaluated (${(data.overall_score * 100).toFixed(0)}% Reliable). Strictly verified without ground-truth contamination.`,
         type: 'success',
       });
-    } catch {
-      setNotification({ message: 'Error verifying document. Verify backend is running on port 8000.', type: 'error' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error verifying document. Verify backend is running on port 8000.';
+      setLiveProgress((prev) =>
+        prev
+          ? reduceAuditProgressEvent(prev, {
+              kind: 'failed',
+              errorMessage: msg,
+            })
+          : prev,
+      );
+      setNotification({ message: msg, type: 'error' });
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -521,8 +613,9 @@ export const AuditWorkbench: React.FC = () => {
     }
   };
 
-  const handleExportCertificate = async (format: 'json' | 'markdown') => {
+  const handleExportCertificate = async (format: 'json' | 'markdown' | 'pdf') => {
     if (!auditReport) return;
+    if (format === 'pdf') setExportingPdf(true);
     try {
       const res = await safeFetch('/v1/audit/export', {
         method: 'POST',
@@ -532,6 +625,22 @@ export const AuditWorkbench: React.FC = () => {
           format,
         }),
       });
+      if (!res.ok) {
+        throw new Error(`Export failed with status ${res.status}`);
+      }
+
+      if (format === 'pdf') {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `aura_audit_certificate_${auditReport.trace_id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setNotification({ message: 'Exported PDF compliance certificate.', type: 'success' });
+        return;
+      }
+
       const data = await res.json();
       setExportedCert(data.certificate_content);
 
@@ -541,9 +650,12 @@ export const AuditWorkbench: React.FC = () => {
       a.href = url;
       a.download = `AURA_Compliance_Certificate_${auditReport.trace_id}.${format === 'json' ? 'json' : 'md'}`;
       a.click();
+      URL.revokeObjectURL(url);
       setNotification({ message: `Exported ${format.toUpperCase()} compliance certificate.`, type: 'success' });
     } catch {
       setNotification({ message: 'Error exporting compliance certificate.', type: 'error' });
+    } finally {
+      if (format === 'pdf') setExportingPdf(false);
     }
   };
 
@@ -1364,6 +1476,11 @@ export const AuditWorkbench: React.FC = () => {
             <div className={`p-5 rounded-lg border flex flex-col gap-3 ${
               isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5] shadow-xs'
             }`}>
+              {/* Live Progress Panel (shown only when a stream is connected) */}
+              {liveProgress && (
+                <AuditProgressPanel progress={liveProgress} isDark={isDark} />
+              )}
+
               {/* Header with Export */}
               <div className="flex items-center justify-between pb-2 border-b border-[#F0EBE0] dark:border-navy-800">
                 <span className="text-xs font-bold text-navy-900 dark:text-slate-100 uppercase tracking-wider">
@@ -1383,6 +1500,14 @@ export const AuditWorkbench: React.FC = () => {
                     title="Export Markdown Certificate"
                   >
                     <Download className="w-3 h-3 text-slate-500" /> Markdown
+                  </button>
+                  <button
+                    onClick={() => handleExportCertificate('pdf')}
+                    disabled={exportingPdf}
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Download PDF Certificate with QR Code"
+                  >
+                    <Download className="w-3 h-3 text-slate-500" /> {exportingPdf ? 'Exporting...' : 'Download PDF'}
                   </button>
                 </div>
               </div>

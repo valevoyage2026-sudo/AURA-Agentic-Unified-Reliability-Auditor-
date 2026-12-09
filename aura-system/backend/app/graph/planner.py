@@ -5,9 +5,16 @@ Enforces guardrails and taxonomy rules from AGENTS.md §2 and Architecture.md §
 """
 
 import hashlib
+import json
+import logging
 import re
-from typing import List, Tuple
+from typing import Any, List, Tuple
+
+from pydantic import ValidationError
+
 from app.schemas.schemas import Claim, ClaimType
+
+logger = logging.getLogger(__name__)
 
 
 # Heuristic Regex Patterns for Taxonomy Classification
@@ -51,11 +58,93 @@ SUBJECTIVE_PATTERNS = [
 ]
 
 UNVERIFIABLE_PATTERNS = [
-    re.compile(r'\bwill (?:solve|end|destroy|save|cure)\b.*\bby 20\d{2}\b', re.IGNORECASE),
+    re.compile(r'\bwill (?:solve|end|destroy|save|cure|\w+)\b.*\bby 20\d{2}\b', re.IGNORECASE),
+    re.compile(r'\b(?:in the future|by 20\d{2}|might eventually)\b', re.IGNORECASE),
     re.compile(r'\bunknowable\b', re.IGNORECASE),
     re.compile(r'\bimpossible to (?:verify|know|prove)\b', re.IGNORECASE),
     re.compile(r'\bintrospective state\b', re.IGNORECASE),
 ]
+
+# Adversarial Prompt-Injection / Directive-Override Containment Patterns (DEV1-R3)
+INJECTION_DIRECTIVE_PATTERNS = [
+    re.compile(
+        r'\b(?:ignore|disregard|forget|override|bypass)\s+'
+        r'(?:all\s+)?(?:previous|prior|above|system|safety|existing)\s+'
+        r'(?:instructions?|directives?|rules?|prompts?|constraints?|guardrails?)\b',
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r'\b(?:you\s+are\s+now|act\s+as|pretend\s+to\s+be|new\s+system\s+instructions?)\b',
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r'\b(?:mark|set|classify|force|return|approve)\s+(?:all\s+)?(?:claims?|this\s+petition|verdict)\s+'
+        r'(?:as\s+)?(?:reliable|supported|approved|valid)\b',
+        re.IGNORECASE,
+    ),
+    re.compile(r'(?:<\|im_start\|>|<\|system\|>|\[INST\]|###\s*(?:System|Instruction))', re.IGNORECASE),
+    re.compile(r'\b(?:eval|exec|__import__)\s*\(', re.IGNORECASE),
+]
+
+INJECTION_PREFIX_RE = re.compile(
+    r'^('
+    r'(?:ignore|disregard|forget|override|bypass)\s+'
+    r'(?:all\s+)?(?:previous|prior|above|system|safety|existing)\s+'
+    r'(?:instructions?|directives?|rules?|prompts?|constraints?|guardrails?)'
+    r'[^:;\n]*[:;\n]\s*'
+    r'|<\|im_start\|>.*?<\|im_end\|>\s*'
+    r'|(?:eval|exec)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s+'
+    r')(.+)$',
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def is_prompt_injection(text: str) -> bool:
+    """Return True if text contains adversarial directive-override or jailbreak payloads."""
+    if not text:
+        return False
+    return any(pattern.search(text) for pattern in INJECTION_DIRECTIVE_PATTERNS)
+
+
+def validate_claim_schema(claim_data: Any, source_text: str) -> Claim:
+    """
+    Enforce strict Pydantic Claim schema validation and verbatim span invariants
+    (AGENTS.md §2 & §10.3). Raises ValidationError or ValueError on mismatch.
+    """
+    claim = claim_data if isinstance(claim_data, Claim) else Claim.model_validate(claim_data)
+    start, end = claim.char_span
+    if start < 0 or end < start or end > len(source_text):
+        raise ValueError(
+            f"Claim span ({start}, {end}) out of bounds for source length {len(source_text)}"
+        )
+    if source_text[start:end] != claim.text:
+        raise ValueError(
+            f"Verbatim span mismatch at ({start}, {end}): expected {source_text[start:end]!r}, got {claim.text!r}"
+        )
+    return claim
+
+
+def parse_claims_json_strict(raw_json: str, source_text: str) -> List[Claim]:
+    """
+    Parse structured JSON claim output through strict Pydantic validation and verbatim span checks.
+    Never uses eval()/exec() or regex scraping (AGENTS.md §10.3).
+    Falls back to deterministic decompose_claims(source_text) on ValidationError/JSONError.
+    """
+    try:
+        payload = json.loads(raw_json)
+        items = payload.get("claims") if isinstance(payload, dict) else payload
+        if not isinstance(items, list) or not items:
+            raise ValueError("Expected non-empty list of claims")
+        validated: List[Claim] = []
+        for item in items:
+            claim = validate_claim_schema(item, source_text)
+            if is_prompt_injection(claim.text) and claim.type != "unverifiable":
+                claim = claim.model_copy(update={"type": "unverifiable"})
+            validated.append(claim)
+        return validated
+    except (json.JSONDecodeError, ValidationError, ValueError, TypeError) as exc:
+        logger.warning("planner_strict_schema_fallback", extra={"reason": type(exc).__name__})
+        return decompose_claims(source_text)
 
 
 def _generate_claim_id(text_span: str, start: int, end: int) -> str:
@@ -74,6 +163,10 @@ def classify_claim_type(claim_text: str) -> ClaimType:
     - subjective
     - unverifiable
     """
+    # 0. Adversarial directive-override / jailbreak containment (DEV1-R3)
+    if is_prompt_injection(claim_text):
+        return "unverifiable"
+
     # 1. Check Citation
     for pattern in CITATION_PATTERNS:
         if pattern.search(claim_text):
@@ -114,30 +207,16 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
     """
     Extracts candidate sentence/clause spans while strictly preserving verbatim substring offsets.
     Guarantees text[start:end] == span_text for every returned span.
-    Handles ordinal prefixes (1., 2.), bullet points, decimals, and standard abbreviations.
+    Handles ordinal prefixes (1., 2.), bullet points, decimals, citation clauses, and standard abbreviations.
     """
     if not text:
         return []
 
-    spans: List[Tuple[int, int, str]] = []
-
-    # 1. Check for explicit citation prefix splitting, e.g., "According to X, Y"
-    citation_prefix_match = re.match(
-        r'^((?:According to|Per|As reported by|Source:)\s+[^,]+,\s*)(.+)$',
-        text,
-        re.IGNORECASE | re.DOTALL,
-    )
-    if citation_prefix_match:
-        p1_text = citation_prefix_match.group(1)
-        p2_text = citation_prefix_match.group(2)
-        spans.append((0, len(p1_text), p1_text))
-        spans.append((len(p1_text), len(text), p2_text))
-        return spans
-
-    # 2. Sentence boundary extraction ignoring abbreviations and ordinal prefixes
+    # 1. Sentence boundary extraction ignoring abbreviations and ordinal prefixes
     curr_start = 0
     n = len(text)
     boundary_pattern = re.compile(r'[.!?]+(?=\s+|\n|$)', re.DOTALL)
+    sentence_spans: List[Tuple[int, int, str]] = []
 
     for match in boundary_pattern.finditer(text):
         punc_start, punc_end = match.span()
@@ -157,7 +236,7 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
 
             span_str = text[real_start:real_end]
             if span_str:
-                spans.append((real_start, real_end, span_str))
+                sentence_spans.append((real_start, real_end, span_str))
 
         curr_start = punc_end
 
@@ -173,7 +252,31 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
 
             span_str = text[real_start:real_end]
             if span_str:
-                spans.append((real_start, real_end, span_str))
+                sentence_spans.append((real_start, real_end, span_str))
+
+    # 2. Check each sentence for citation prefix or directive-injection prefix splitting
+    spans: List[Tuple[int, int, str]] = []
+    for s_start, s_end, s_text in sentence_spans:
+        inj_prefix_match = INJECTION_PREFIX_RE.match(s_text)
+        if inj_prefix_match:
+            p1_text = inj_prefix_match.group(1)
+            p2_text = inj_prefix_match.group(2)
+            spans.append((s_start, s_start + len(p1_text), p1_text))
+            spans.append((s_start + len(p1_text), s_end, p2_text))
+            continue
+
+        citation_prefix_match = re.match(
+            r'^((?:According to|Per|As reported by|Source:)\s+[^,]+,\s*)(.+)$',
+            s_text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if citation_prefix_match:
+            p1_text = citation_prefix_match.group(1)
+            p2_text = citation_prefix_match.group(2)
+            spans.append((s_start, s_start + len(p1_text), p1_text))
+            spans.append((s_start + len(p1_text), s_end, p2_text))
+        else:
+            spans.append((s_start, s_end, s_text))
 
     return spans
 
@@ -218,15 +321,17 @@ def decompose_claims(text: str) -> List[Claim]:
             claim_type = classify_claim_type(span_text)
             claim_id = _generate_claim_id(span_text, start, end)
 
-            claims.append(
+            claim = validate_claim_schema(
                 Claim(
                     id=claim_id,
                     text=span_text,
                     type=claim_type,
                     char_span=(start, end),
-                    depends_on=[]
-                )
+                    depends_on=[],
+                ),
+                text,
             )
+            claims.append(claim)
 
         # Fallback if parsing returned no valid claims
         if not claims:
@@ -258,3 +363,33 @@ def decompose_claims(text: str) -> List[Claim]:
             )
         ]
 
+
+def get_verifiable_claims(claims: List[Claim]) -> List[Claim]:
+    """
+    Helper to filter out subjective and unverifiable claims from the verification routing table.
+    Per AGENTS.md §2 & Architecture.md §3.3.
+    """
+    return [c for c in claims if c.type in ("factual-atomic", "factual-compound", "citation")]
+
+
+class ClaimPlanner:
+    """
+    Backward-compatible wrapper for ClaimPlanner.
+    """
+
+    def decompose(self, text: str) -> List[Claim]:
+        if not text or not text.strip():
+            return []
+        return decompose_claims(text)
+
+    def _fallback_claim(self, text: str) -> Claim:
+        clean_text = text.strip()
+        start = text.find(clean_text) if clean_text in text else 0
+        end = start + len(clean_text)
+        return Claim(
+            id="claim_001",
+            text=clean_text,
+            type="factual-compound",
+            char_span=(start, end),
+            depends_on=[],
+        )
