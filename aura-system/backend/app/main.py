@@ -27,6 +27,7 @@ from app.schemas.schemas import (
     ReviewQueueResponse,
 )
 from app.core.config import settings
+from app.db.session import PERSISTENT
 from app.orchestrator.graph import stream_aura_events
 from app.core.compliance_service import compliance_service
 from app.core.auth import (
@@ -69,7 +70,7 @@ def read_root():
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy"}
+    return {"status": "healthy", "persistent_storage": PERSISTENT}
 
 @app.post("/v1/documents/ingest", response_model=DocumentIngestResponse)
 def ingest_document(req: DocumentIngestRequest, user: AuthenticatedUser = Depends(require_knowledge_admin)):

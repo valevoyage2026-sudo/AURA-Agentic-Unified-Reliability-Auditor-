@@ -118,3 +118,17 @@ def test_register_org_and_add_member():
     assert client.post("/v1/auth/members", headers=auth_headers("user"), json={"name": "C", "email": "c@acme.io", "password": "longenough1"}).status_code == 403
     login = client.post("/v1/auth/login", json={"email": f"bo{stamp}@acme.io", "password": "longenough1"})
     assert login.json()["organization"]["org_id"] == org_id
+
+
+def test_report_lists_referenced_documents_with_dates_and_no_web_sources():
+    org = f"org-ref{int(time.time() * 1000)}"
+    h = auth_headers("reviewer", org)
+    client.post("/v1/documents/ground_truth/upload", headers=h, data={"domain": "academic"},
+                files={"file": ("fees.txt", b"Library fines are $5 per day.", "text/plain")})
+    report = compliance_service.audit_report(
+        AuditReportRequest(title="R", domain="academic", document_text="Library fines are $5 per day. The moon is made of cheese."), org_id=org)
+    assert report.referenced_documents, "supported statement should cite its policy"
+    ref = report.referenced_documents[0]
+    assert ref["title"] == "fees.txt" and ref["last_updated"] and ref["version"] == 1
+    blob = str(report.claims_breakdown).lower()
+    assert "wikipedia" not in blob and "duckduckgo" not in blob and "arxiv" not in blob

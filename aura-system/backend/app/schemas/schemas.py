@@ -146,6 +146,7 @@ class ComplianceAuditReport(BaseModel):
     timestamp: str
     org_id: str = "default"
     policy_versions: Dict[str, int] = Field(default_factory=dict)
+    referenced_documents: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AuditExportRequest(BaseModel):

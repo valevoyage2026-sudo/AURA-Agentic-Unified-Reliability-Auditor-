@@ -294,6 +294,14 @@ export interface AuditReportData {
   claims_breakdown: ClaimItem[];
   audit_hash: string;
   timestamp: string;
+  referenced_documents?: Array<{
+    doc_id: string;
+    title: string;
+    version?: number | null;
+    last_updated?: string | null;
+    url?: string | null;
+    statements_checked: number;
+  }>;
 }
 
 const verdictLabel = (v: string) =>
@@ -1135,6 +1143,26 @@ export const AuditWorkbench: React.FC = () => {
                     <Copy className="w-3 h-3" />
                   </button>
                 </div>
+              </div>
+
+              {/* Policies used, with their latest update date, so the user can re-check them */}
+              <div className="flex flex-col gap-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Policies used</div>
+                {(auditReport.referenced_documents ?? []).length === 0 ? (
+                  <div className="text-xs text-slate-500">None of your policies matched any statement.</div>
+                ) : (
+                  (auditReport.referenced_documents ?? []).map((d) => (
+                    <div key={d.doc_id} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="font-medium text-navy-900 dark:text-slate-100">
+                        {d.url ? <a href={d.url} target="_blank" rel="noreferrer" className="underline">{d.title}</a> : d.title}
+                        {d.version ? <span className="text-slate-500 font-normal"> · version {d.version}</span> : null}
+                      </span>
+                      <span className="text-slate-500 shrink-0">
+                        updated {d.last_updated ? new Date(d.last_updated).toLocaleDateString() : 'date unknown'} · {d.statements_checked} {d.statements_checked === 1 ? 'statement' : 'statements'}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
 
               {/* Triage Filter Pills */}

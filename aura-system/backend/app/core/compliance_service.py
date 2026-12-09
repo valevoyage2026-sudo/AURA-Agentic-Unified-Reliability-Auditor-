@@ -261,6 +261,27 @@ class ComplianceAuditService:
             return None
         return report
 
+    @staticmethod
+    def _referenced_documents(claims_breakdown: List[Dict], org_docs: Dict[str, Dict[str, Any]], versions: Dict[str, int]) -> List[Dict[str, Any]]:
+        """Policies this audit relied on, with their latest update date, so the user can re-check them."""
+        used: Dict[str, Dict[str, Any]] = {}
+        for claim in claims_breakdown:
+            for ev in claim.get("evidence_details", []):
+                doc_id = ev.get("source_id")
+                doc = org_docs.get(doc_id)
+                if not doc:
+                    continue
+                entry = used.setdefault(doc_id, {
+                    "doc_id": doc_id,
+                    "title": doc.get("title", doc_id),
+                    "version": versions.get(doc_id),
+                    "last_updated": doc.get("timestamp"),
+                    "url": (doc.get("metadata") or {}).get("url"),
+                    "statements_checked": 0,
+                })
+                entry["statements_checked"] += 1
+        return sorted(used.values(), key=lambda d: d["statements_checked"], reverse=True)
+
     def _current_policy_versions(self, org_id: str) -> Dict[str, int]:
         """Active policy versions for an organization, recorded on every audit."""
         if SessionLocal is None:
@@ -330,19 +351,10 @@ class ComplianceAuditService:
                         retrieval_method="vector",
                         confidence=round(min(0.5 + score * 0.48, 0.98), 2),
                         source_trust_tier=tier,
-                        last_verified=datetime.now(timezone.utc).isoformat()
+                        last_verified=(doc.get("timestamp") or datetime.now(timezone.utc).isoformat())
                     )
                 )
 
-            # Open-Source Search Tool Fallback: Augment evidence from Wikipedia / DuckDuckGo / ArXiv for general domain only
-            if not matched_evidence and request.domain == "general":
-                try:
-                    from app.agents.tools import multi_source_open_retriever_tool
-                    open_ev = multi_source_open_retriever_tool(claim.text)
-                    matched_evidence.extend(open_ev)
-                except Exception:
-                    pass
-            
             # Run appropriate agent verification
             if claim.type == "citation":
                 v_res = citation_agent.run(claim, matched_evidence)
@@ -362,28 +374,12 @@ class ComplianceAuditService:
             evidence_details = []
             for ev in matched_evidence:
                 source_id = ev.source_id or "unknown"
-                url = None
-                title = source_id
-                if "wikipedia:" in source_id:
-                    wiki_slug = source_id.replace("wikipedia:", "")
-                    title = f"Wikipedia: {wiki_slug.replace('_', ' ')}"
-                    url = f"https://en.wikipedia.org/wiki/{wiki_slug}"
-                elif "arxiv:" in source_id:
-                    arxiv_id = source_id.replace("arxiv:", "")
-                    title = f"ArXiv Academic Paper: {arxiv_id}"
-                    url = f"https://arxiv.org/abs/{arxiv_id}"
-                elif "ddg_web:" in source_id or "ddg_web_ref" in source_id:
-                    title = f"Web Search Result: {source_id}"
-                    url = f"https://duckduckgo.com/?q={urllib.parse.quote(claim.text[:50])}"
-                elif "doc_" in source_id:
-                    stored_doc = INGESTED_DOCUMENTS_STORE.get(source_id)
-                    title = stored_doc.get("title", f"Ground Truth Document ({source_id})") if stored_doc else f"Ground Truth Document ({source_id})"
-                    url = None
-
+                stored_doc = org_docs.get(source_id) or {}
                 evidence_details.append({
                     "source_id": source_id,
-                    "title": title,
-                    "url": url,
+                    "title": stored_doc.get("title", source_id),
+                    "url": (stored_doc.get("metadata") or {}).get("url"),
+                    "last_updated": stored_doc.get("timestamp"),
                     "snippet": ev.text,
                     "confidence": ev.confidence,
                     "trust_tier": ev.source_trust_tier
@@ -399,7 +395,7 @@ class ComplianceAuditService:
             elif v_res.verdict == "weak_attribution":
                 human_exp = f"Why this score ({conf_pct})? Assigned a moderate score of {conf_pct} because {sources_summary} is topically relevant but lacks passage-level proof."
             else:
-                human_exp = f"Why this score (0%)? Assigned an unverified score of 0% because no matching evidence was found in local ground truth stores or open web sources."
+                human_exp = f"Why this score (0%)? Assigned an unverified score of 0% because none of your organization's policies cover this statement."
 
             # Generate suggested repair for unverified or contradicted claims
             suggested_repair = None
@@ -466,6 +462,7 @@ class ComplianceAuditService:
         hash_input = f"{trace_id}:{request.title}:{rel_report.score}:{rel_report.bucket}:{timestamp}"
         audit_hash = hashlib.sha256(hash_input.encode('utf-8')).hexdigest()
         
+        _versions = self._current_policy_versions(org_id)
         report = ComplianceAuditReport(
             trace_id=trace_id,
             document_title=request.title or "Untitled Report",
@@ -480,7 +477,8 @@ class ComplianceAuditService:
             audit_hash=audit_hash,
             timestamp=timestamp,
             org_id=org_id,
-            policy_versions=self._current_policy_versions(org_id),
+            policy_versions=_versions,
+            referenced_documents=self._referenced_documents(claims_breakdown, org_docs, _versions),
         )
         
         COMPLIANCE_AUDIT_STORE[trace_id] = report

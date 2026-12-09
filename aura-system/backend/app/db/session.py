@@ -27,6 +27,8 @@ def get_engine():
                 pass
             return eng
     except Exception as e:
+        if settings.ENVIRONMENT.lower() == "production":
+            raise RuntimeError(f"PostgreSQL is required in production but unreachable: {e}") from e
         logger.warning(f"PostgreSQL connection failed ({e}); falling back to SQLite in-memory database.")
 
     # SQLite fallback with StaticPool so in-memory DB is preserved across sessions
@@ -40,6 +42,8 @@ def get_engine():
 
 
 engine = get_engine()
+# False means audits live only in memory and are lost on restart (development fallback).
+PERSISTENT = engine.dialect.name != "sqlite"
 Base.metadata.create_all(bind=engine)
 
 
