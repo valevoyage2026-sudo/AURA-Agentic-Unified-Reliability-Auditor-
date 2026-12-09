@@ -1,0 +1,616 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "explainer",
+  "quality": "showcase",
+  "startedAt": "2026-12-01T15:58:24.539Z",
+  "specification": {
+    "path": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+    "sha256": "1785390d8cb028971ae395df80bb790c843dde337819af660dcfd3f60367f5ca",
+    "bytes": 9206
+  },
+  "artifact": {
+    "path": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+    "sha256": "4625789d2147df2948254327239e7847e191608db3934eb22cf362da3b7c5f26",
+    "bytes": 1194205
+  },
+  "stages": {
+    "browser-check": {
+      "status": "not-run",
+      "execution": "not-requested"
+    },
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/usr/bin/node",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "explainer",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "1785390d8cb028971ae395df80bb790c843dde337819af660dcfd3f60367f5ca",
+          "bytes": 9206
+        },
+        "validation": {
+          "checksPassed": 4,
+          "checkCount": 4,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 716,
+      "command": [
+        "/usr/bin/node",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "explainer",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "f86dd0dc-6708-408b-b52e-a0811f83c5ce",
+        "ok": true,
+        "command": "deliver",
+        "type": "explainer",
+        "input": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+        "output": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+        "explainer": {
+          "preparedSha256": "9028fa4fa96c38473e3b2c6e34964aba8524fae167903e1fe9942ba690046d7b",
+          "dependencies": [
+            {
+              "kind": "repository",
+              "id": "main-api",
+              "path": "aura-system/backend/app/main.py",
+              "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+              "sha256": "10c7dbc9cbaf856a7088ada0ee77bdad98988af8ef0990c00d4e262f42a5fbe7",
+              "bytes": 8927
+            },
+            {
+              "kind": "repository",
+              "id": "planner",
+              "path": "aura-system/backend/app/graph/planner.py",
+              "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+              "sha256": "cac8950e3fe7b18224d574dfadb829ac3ee9d590cd53eb007abdd419014862a7",
+              "bytes": 9321
+            },
+            {
+              "kind": "repository",
+              "id": "retriever",
+              "path": "aura-system/backend/app/retrieval/hybrid_retriever.py",
+              "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+              "sha256": "59642229dfa11fce010724986b43e3370eb28b354ebe148c37d2479a9cbb6927",
+              "bytes": 3886
+            },
+            {
+              "kind": "repository",
+              "id": "compose",
+              "path": "compose.yml",
+              "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+              "sha256": "d3b0ff770bd6f6d1364c5edcf7f68b2f5b096aaeba8350e9664343cf88467015",
+              "bytes": 3542
+            },
+            {
+              "kind": "diagram-spec",
+              "id": "aura-system-arch",
+              "inline": true,
+              "sha256": "9dbc900b8d722c01b52b7e2e3211b206515811410b5443d0d6cd130338bb26f9",
+              "bytes": 3216
+            },
+            {
+              "kind": "diagram-spec",
+              "id": "orchestration-flow",
+              "inline": true,
+              "sha256": "657502624911e42492037299c41cdb6006e781128d715cc34fd4e2dcdb150eab",
+              "bytes": 1635
+            }
+          ]
+        },
+        "specification": {
+          "sha256": "1785390d8cb028971ae395df80bb790c843dde337819af660dcfd3f60367f5ca",
+          "bytes": 9206
+        },
+        "artifact": {
+          "sha256": "4625789d2147df2948254327239e7847e191608db3934eb22cf362da3b7c5f26",
+          "bytes": 1194205
+        },
+        "validation": {
+          "checksPassed": 4,
+          "checkCount": 4,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "diagnostics": [
+          {
+            "code": "explainer/writing-sentence-length",
+            "severity": "warning",
+            "message": "Sentence has 32 reading units, above the configured en limit of 28.",
+            "subject": {
+              "line": 3,
+              "component": "answer",
+              "input": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md"
+            },
+            "evidence": {
+              "rule": "sentence-length",
+              "reason": "Sentence has 32 reading units, above the configured en limit of 28.",
+              "example": "先查缓存。未命中时再查数据库。 / Check the cache first. Query the database on a miss.",
+              "units": 32,
+              "limit": 28
+            },
+            "supportedFixes": [
+              "Split at a logical action or condition boundary while preserving qualifications and causal links."
+            ]
+          },
+          {
+            "code": "explainer/writing-sentence-length",
+            "severity": "warning",
+            "message": "Sentence has 29 reading units, above the configured en limit of 28.",
+            "subject": {
+              "line": 123,
+              "component": "callout",
+              "panelId": "week1-roadmap",
+              "input": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md"
+            },
+            "evidence": {
+              "rule": "sentence-length",
+              "reason": "Sentence has 29 reading units, above the configured en limit of 28.",
+              "example": "先查缓存。未命中时再查数据库。 / Check the cache first. Query the database on a miss.",
+              "units": 29,
+              "limit": 28
+            },
+            "supportedFixes": [
+              "Split at a logical action or condition boundary while preserving qualifications and causal links."
+            ]
+          }
+        ],
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      },
+      "stderr": "archify: Sentence has 32 reading units, above the configured en limit of 28.\narchify: Sentence has 29 reading units, above the configured en limit of 28."
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 351,
+      "command": [
+        "/usr/bin/node",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.agents/skills/archify/bin/archify.mjs",
+        "check",
+        "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+        "family": "explainer",
+        "artifact": {
+          "sha256": "4625789d2147df2948254327239e7847e191608db3934eb22cf362da3b7c5f26",
+          "bytes": 1194205
+        },
+        "checks": [
+          {
+            "name": "explainer_structure",
+            "ok": true,
+            "details": [
+              "89 unique DOM IDs"
+            ]
+          },
+          {
+            "name": "explainer_payload_identity",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "explainer_dependencies",
+            "ok": true,
+            "details": [
+              "6 frozen dependencies"
+            ]
+          },
+          {
+            "name": "explainer_native_diagrams",
+            "ok": true,
+            "details": [
+              "aura-system-arch: pass",
+              "orchestration-flow: pass"
+            ]
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "issues": [],
+          "nativeDiagrams": [
+            {
+              "id": "aura-system-arch",
+              "receipt": {
+                "ok": true,
+                "file": "/tmp/archify-explainer-check-q8QywC/child.html",
+                "artifact": {
+                  "sha256": "d7112337b98c3ece12ff9166149d133bd6a5fa6c591c519e4e94eae1a6a8e7e4",
+                  "bytes": 946157
+                },
+                "checks": [
+                  {
+                    "name": "single_svg",
+                    "ok": true,
+                    "details": [
+                      "found 1 <svg> block(s)"
+                    ]
+                  },
+                  {
+                    "name": "finite_svg",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "orthogonal_arrows",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "label_route_clearance",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "relationship_crossings",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "relationship_corridors",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "container_border_runs",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "route_rhythm",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "legend_clearance",
+                    "ok": true,
+                    "details": []
+                  }
+                ],
+                "composition": {
+                  "schemaVersion": 1,
+                  "profile": "showcase",
+                  "status": "pass",
+                  "summary": {
+                    "errors": 0,
+                    "warnings": 0
+                  },
+                  "metrics": {
+                    "properCrossings": 0,
+                    "resolvedCrossovers": 0,
+                    "ambiguousCorridors": 0,
+                    "arrowheadCollisions": 0,
+                    "containerBorderRuns": 0,
+                    "labelRouteClearanceIssues": 0,
+                    "labelCanvasOverflowIssues": 0,
+                    "minLabelRouteClearance": 20,
+                    "desktopReadabilityIssues": 0,
+                    "viewportHeightIssues": 0,
+                    "minProjectedNodeTextPx": 7.5,
+                    "maxBends": 4,
+                    "routesOverSuggestedBends": 1,
+                    "maxStretch": 1,
+                    "routesOverSuggestedStretch": 0,
+                    "minSegmentPx": 24,
+                    "minInteriorSegmentPx": 85,
+                    "shortSegmentCount": 0,
+                    "shortEndpointSegmentCount": 0,
+                    "shortInteriorSegmentCount": 0,
+                    "microSegmentCount": 0
+                  },
+                  "suggestedLimits": {
+                    "bendsPerRelationship": 2,
+                    "stretch": 1.35,
+                    "segmentPx": 16,
+                    "microSegmentPx": 8
+                  },
+                  "routeReview": {
+                    "crossings": [],
+                    "detours": [
+                      {
+                        "relationship": {
+                          "id": "orchestrator-to-postgres-1",
+                          "from": "orchestrator",
+                          "to": "postgres",
+                          "label": "Persist trace + SHA-256",
+                          "collectionIndex": 10,
+                          "artifactIndex": 11
+                        },
+                        "bends": 4,
+                        "stretch": 1
+                      }
+                    ]
+                  },
+                  "leadingSpace": {
+                    "measured": true,
+                    "emptyTopPx": 80,
+                    "emptyTopRatio": 0.138,
+                    "occupiedTop": 80,
+                    "viewBoxTop": 0,
+                    "canvasHeight": 580,
+                    "typicalNodeHeight": 60,
+                    "reviewSuggested": false
+                  },
+                  "desktopReadability": {
+                    "budgetBasis": "recognized-declared-wide",
+                    "readerContract": "declared-wide-v1",
+                    "availableDiagramWidth": 1191.75,
+                    "actualBudgetPx": 1191.75,
+                    "actualReaderWidth": 1221.75,
+                    "desiredReaderWidth": 1221.75,
+                    "viewportCap": 1376,
+                    "limit": "source-size",
+                    "requestedTargetPx": 7.5,
+                    "requestedTargetMet": true,
+                    "hardFloorPx": 6,
+                    "hardFloorMet": true,
+                    "minimumOwner": {
+                      "kind": "edge",
+                      "id": "ui-to-gateway-1",
+                      "from": "ui",
+                      "to": "gateway"
+                    },
+                    "minimumSourceTextPx": 10,
+                    "minimumProjectedTextPx": 7.5,
+                    "semanticTextCount": 24
+                  },
+                  "issues": []
+                }
+              }
+            },
+            {
+              "id": "orchestration-flow",
+              "receipt": {
+                "ok": true,
+                "file": "/tmp/archify-explainer-check-6nGmoR/child.html",
+                "artifact": {
+                  "sha256": "928910455102275429ed28460110ddd21d68b069d65e8df9597a5e260fa7c6fd",
+                  "bytes": 934892
+                },
+                "checks": [
+                  {
+                    "name": "single_svg",
+                    "ok": true,
+                    "details": [
+                      "found 1 <svg> block(s)"
+                    ]
+                  },
+                  {
+                    "name": "finite_svg",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "orthogonal_arrows",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "label_route_clearance",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "relationship_crossings",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "relationship_corridors",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "container_border_runs",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "route_rhythm",
+                    "ok": true,
+                    "details": []
+                  },
+                  {
+                    "name": "legend_clearance",
+                    "ok": true,
+                    "details": []
+                  }
+                ],
+                "composition": {
+                  "schemaVersion": 1,
+                  "profile": "showcase",
+                  "status": "pass",
+                  "summary": {
+                    "errors": 0,
+                    "warnings": 0
+                  },
+                  "metrics": {
+                    "properCrossings": 0,
+                    "resolvedCrossovers": 0,
+                    "ambiguousCorridors": 0,
+                    "arrowheadCollisions": 0,
+                    "containerBorderRuns": 0,
+                    "labelRouteClearanceIssues": 0,
+                    "labelCanvasOverflowIssues": 0,
+                    "minLabelRouteClearance": 15,
+                    "desktopReadabilityIssues": 0,
+                    "viewportHeightIssues": 0,
+                    "minProjectedNodeTextPx": 8,
+                    "maxBends": 0,
+                    "routesOverSuggestedBends": 0,
+                    "maxStretch": 1,
+                    "routesOverSuggestedStretch": 0,
+                    "minSegmentPx": 8,
+                    "minInteriorSegmentPx": null,
+                    "shortSegmentCount": 3,
+                    "shortEndpointSegmentCount": 3,
+                    "shortInteriorSegmentCount": 0,
+                    "microSegmentCount": 0
+                  },
+                  "suggestedLimits": {
+                    "bendsPerRelationship": 2,
+                    "stretch": 1.35,
+                    "segmentPx": 16,
+                    "microSegmentPx": 8
+                  },
+                  "routeReview": {
+                    "crossings": [],
+                    "detours": []
+                  },
+                  "leadingSpace": {
+                    "measured": false,
+                    "reviewSuggested": false
+                  },
+                  "desktopReadability": {
+                    "budgetBasis": "legacy-930",
+                    "readerContract": "declared-wide-v1",
+                    "availableDiagramWidth": 930,
+                    "actualBudgetPx": 930,
+                    "limit": "legacy",
+                    "requestedTargetPx": null,
+                    "requestedTargetMet": null,
+                    "hardFloorPx": 6,
+                    "hardFloorMet": true,
+                    "minimumOwner": {
+                      "kind": "edge",
+                      "id": "check-to-score-1",
+                      "from": "check",
+                      "to": "score"
+                    },
+                    "minimumSourceTextPx": 8,
+                    "minimumProjectedTextPx": 8,
+                    "semanticTextCount": 14
+                  },
+                  "issues": []
+                }
+              }
+            }
+          ]
+        },
+        "diagnostics": [],
+        "provenance": "current",
+        "deliveryReceiptId": "f86dd0dc-6708-408b-b52e-a0811f83c5ce"
+      }
+    }
+  },
+  "browserCheck": {
+    "requested": false,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "explainer/writing-sentence-length",
+      "severity": "warning",
+      "message": "Sentence has 32 reading units, above the configured en limit of 28.",
+      "subject": {
+        "input": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+        "line": 3,
+        "component": "answer"
+      },
+      "evidence": {
+        "reason": "Sentence has 32 reading units, above the configured en limit of 28.",
+        "example": "先查缓存。未命中时再查数据库。 / Check the cache first. Query the database on a miss.",
+        "rule": "sentence-length",
+        "units": 32,
+        "limit": 28
+      },
+      "supportedFixes": [
+        "Split at a logical action or condition boundary while preserving qualifications and causal links."
+      ]
+    },
+    {
+      "code": "explainer/writing-sentence-length",
+      "severity": "warning",
+      "message": "Sentence has 29 reading units, above the configured en limit of 28.",
+      "subject": {
+        "input": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+        "line": 123,
+        "component": "callout",
+        "panelId": "week1-roadmap"
+      },
+      "evidence": {
+        "reason": "Sentence has 29 reading units, above the configured en limit of 28.",
+        "example": "先查缓存。未命中时再查数据库。 / Check the cache first. Query the database on a miss.",
+        "rule": "sentence-length",
+        "units": 29,
+        "limit": 28
+      },
+      "supportedFixes": [
+        "Split at a logical action or condition boundary while preserving qualifications and causal links."
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.finalize.json",
+    "summaryReceipt": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "finishedAt": "2026-12-01T15:58:25.744Z",
+  "durationMs": 1204,
+  "update": {
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
+    "releaseNotes": null,
+    "checkedAt": null,
+    "source": null,
+    "noticeRequired": false,
+    "noticeText": null,
+    "reason": "check-failed"
+  }
+}

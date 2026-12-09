@@ -164,7 +164,7 @@ Claims marked `unresolved` after hitting `max_iterations`, or any `borderline` r
 ### 3.10 Policy packs, tenancy and API (v1)
 - **Policy pack:** configuration that defines a domain: its documents, claim-type rules, source trust tiers and display wording. v1 ships one pack (registrar) behind a clean interface. No plugin system until a second domain exists.
 - **Policy versions:** every policy has versions; each audit records the versions it used, so any past result can be reproduced.
-- **Tenancy:** policies, audits and users carry an `org_id`, enforced in every query. Full multi-tenancy is later.
+- **Organizations:** an `organizations` table (`org_id` slug, name, policy pack, logo, accent color) and a `users` table (email, role `user` or `reviewer`, one `org_id`). Policies, audits, reviews and users carry the `org_id`, enforced in every query. The org profile is returned with the signed-in user so the app can show the organization's name, logo and accent. Cross-organization access is never allowed; there is no shared data between organizations.
 - **Reviewer actions:** confirm or override a verdict with a reason; every action is logged with user, time and the original verdict.
 - **Metrics for buyers:** override rate, abstention rate, statements per audit and time per review, computed from the audit store.
 - **Authentication:** role and `org_id` come from a signed token. No role is accepted from the browser.

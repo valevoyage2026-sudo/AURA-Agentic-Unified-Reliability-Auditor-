@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "f86dd0dc-6708-408b-b52e-a0811f83c5ce",
+  "status": "current",
+  "command": "deliver",
+  "type": "explainer",
+  "input": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/candidate.archify.md",
+  "output": "/home/ace/Documents/AURA-Agentic-Unified-Reliability-Auditor-/.archify/explainer-aura-architecture-20261201-2127/aura-architecture-plan.html",
+  "specification": {
+    "sha256": "1785390d8cb028971ae395df80bb790c843dde337819af660dcfd3f60367f5ca",
+    "bytes": 9206
+  },
+  "artifact": {
+    "sha256": "4625789d2147df2948254327239e7847e191608db3934eb22cf362da3b7c5f26",
+    "bytes": 1194205
+  },
+  "explainer": {
+    "preparedSha256": "9028fa4fa96c38473e3b2c6e34964aba8524fae167903e1fe9942ba690046d7b",
+    "dependencies": [
+      {
+        "kind": "repository",
+        "id": "main-api",
+        "path": "aura-system/backend/app/main.py",
+        "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+        "sha256": "10c7dbc9cbaf856a7088ada0ee77bdad98988af8ef0990c00d4e262f42a5fbe7",
+        "bytes": 8927
+      },
+      {
+        "kind": "repository",
+        "id": "planner",
+        "path": "aura-system/backend/app/graph/planner.py",
+        "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+        "sha256": "cac8950e3fe7b18224d574dfadb829ac3ee9d590cd53eb007abdd419014862a7",
+        "bytes": 9321
+      },
+      {
+        "kind": "repository",
+        "id": "retriever",
+        "path": "aura-system/backend/app/retrieval/hybrid_retriever.py",
+        "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+        "sha256": "59642229dfa11fce010724986b43e3370eb28b354ebe148c37d2479a9cbb6927",
+        "bytes": 3886
+      },
+      {
+        "kind": "repository",
+        "id": "compose",
+        "path": "compose.yml",
+        "revision": "582f6aef0898a67b153a94ca59bd82f54897aca6",
+        "sha256": "d3b0ff770bd6f6d1364c5edcf7f68b2f5b096aaeba8350e9664343cf88467015",
+        "bytes": 3542
+      },
+      {
+        "kind": "diagram-spec",
+        "id": "aura-system-arch",
+        "inline": true,
+        "sha256": "9dbc900b8d722c01b52b7e2e3211b206515811410b5443d0d6cd130338bb26f9",
+        "bytes": 3216
+      },
+      {
+        "kind": "diagram-spec",
+        "id": "orchestration-flow",
+        "inline": true,
+        "sha256": "657502624911e42492037299c41cdb6006e781128d715cc34fd4e2dcdb150eab",
+        "bytes": 1635
+      }
+    ]
+  }
+}

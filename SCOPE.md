@@ -24,7 +24,7 @@ AURA is a **verifiable compliance-checking engine**: it checks a submitted docum
 6. Officer Review Queue: confirm or override with a reason, fully logged.
 7. Policy versions; every audit records the versions used.
 8. Real authentication; role from a signed token.
-9. Basic org isolation (`org_id` on policies, audits, users, enforced in queries).
+9. **Organizations.** Every user and reviewer belongs to exactly one organization. Policies, audits, reviews and users are scoped to it and enforced in queries. Each organization has a profile (name, policy pack, logo, accent color) that customises what its people see. Roles are `user` and `reviewer`.
 10. Documented REST API (submit document, get report) with token auth.
 11. ROI metrics on the officer dashboard: override rate, abstention rate, claims per audit, time per review.
 12. **Policy pack interface with one pack (registrar).** No plugin system until a second domain exists.
