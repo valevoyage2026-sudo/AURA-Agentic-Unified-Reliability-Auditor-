@@ -20,13 +20,12 @@ export const AgentSidebar: React.FC = () => {
   // Role-gated navigation items: Officers get full administrative tools; Students only get advisory auditing
   const navItems = isOfficer
     ? [
-        { id: 'AuditWorkbench' as const, label: 'Audit Workbench', icon: 'shield' },
-        { id: 'KnowledgeVault' as const, label: 'Knowledge Vault', icon: 'database' },
-        { id: 'Overview' as const, label: 'Campus Telemetry', icon: 'activity' },
-        { id: 'AgentConfig' as const, label: 'Pipeline Config', icon: 'pipeline' },
+        { id: 'AuditWorkbench' as const, label: 'Check a document', icon: 'shield' },
+        { id: 'KnowledgeVault' as const, label: 'Policy Library', icon: 'database' },
+        { id: 'Overview' as const, label: 'Overview', icon: 'activity' },
       ]
     : [
-        { id: 'AuditWorkbench' as const, label: 'Audit Workbench', icon: 'shield' },
+        { id: 'AuditWorkbench' as const, label: 'Check a document', icon: 'shield' },
       ];
 
   const renderNavIcon = (icon: string, isActive: boolean) => {
@@ -62,7 +61,7 @@ export const AgentSidebar: React.FC = () => {
             padding: '22px 30px 14px',
           }}
         >
-          {isOfficer ? 'Administrative Workspace' : 'Student Workspace'}
+          {isOfficer ? 'Reviewer' : 'Your workspace'}
         </h6>
 
         <nav className="flex flex-col">
@@ -110,67 +109,6 @@ export const AgentSidebar: React.FC = () => {
           WebkitMaskImage: 'linear-gradient(#0000, #000 22%)',
         }}
       />
-
-      {/* Bottom System Health Console Card (per aura.html measurements) */}
-      <div
-        className="health"
-        style={{
-          position: 'absolute',
-          left: '20px',
-          right: '28px',
-          bottom: '70px',
-          background: 'var(--card)',
-          border: '1px solid var(--line)',
-          borderRadius: '10px',
-          padding: '14px 14px 18px',
-          boxShadow: '0 8px 24px rgba(18, 48, 90, 0.08)',
-          fontSize: '12px',
-        }}
-      >
-        <div className="flex items-center justify-between" style={{ color: 'var(--ink)' }}>
-          <span className="flex items-center gap-[9px] font-semibold">
-            <ShieldCheck className="w-4 h-4" strokeWidth={1.7} style={{ color: 'var(--ink)' }} />
-            <span>System Health</span>
-          </span>
-          <span
-            className="pill text-[12px] font-medium"
-            style={{
-              background: '#e3f3e8',
-              color: 'var(--ok)',
-              borderRadius: '4px',
-              padding: '2px 12px',
-            }}
-          >
-            Healthy
-          </span>
-        </div>
-
-        <small
-          className="block text-[10.5px]"
-          style={{
-            color: 'var(--mut)',
-            margin: '10px 0 12px',
-            fontFamily: 'ui-monospace, "JetBrains Mono", Menlo, monospace',
-          }}
-        >
-          Agents • Infra • Qdrant • Postgres
-        </small>
-
-        {/* 4px Two-Tone Segmented Progress Bar: Orange then Navy */}
-        <div
-          className="bar"
-          style={{
-            height: '4px',
-            background: '#e4dfd6',
-            borderRadius: '3px',
-            overflow: 'hidden',
-            display: 'flex',
-          }}
-        >
-          <i style={{ width: '60%', background: 'var(--or)', display: 'block', height: '100%' }} />
-          <i style={{ width: '40%', background: 'var(--nav)', display: 'block', height: '100%' }} />
-        </div>
-      </div>
     </aside>
   );
 };

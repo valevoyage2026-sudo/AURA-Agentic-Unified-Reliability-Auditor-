@@ -46,20 +46,20 @@ export const LoginPage: React.FC = () => {
         <div className="max-w-md my-auto py-10">
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded text-xs font-semibold uppercase tracking-wider mb-4" style={{ background: 'rgba(217, 86, 11, 0.1)', color: 'var(--or)' }}>
             <span className="w-2 h-2 rounded-full" style={{ background: 'var(--or)' }}></span>
-            Account-Based Role Architecture
+            Sign in to AURA
           </div>
 
           <h1 className="text-3xl font-bold leading-tight mb-3" style={{ color: 'var(--ink)' }}>
-            Enterprise compliance auditing with deterministic provenance.
+            Check documents against your own policies.
           </h1>
           <p className="text-sm leading-relaxed mb-8" style={{ color: 'var(--mut)' }}>
-            Dedicated workspaces for university officers and academic advisors. Cross-verify prerequisite claims, ingest canonical policy handbooks, and generate certified reliability audits.
+            Users check documents and see the exact policy behind every result. Reviewers manage the policy library and look at flagged results.
           </p>
 
           {/* Quick Demo Access Cards */}
           <div className="flex flex-col gap-3">
             <div className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--ink)' }}>
-              Instant Demo Access Profiles:
+              Try a demo account:
             </div>
 
             <button
@@ -74,10 +74,10 @@ export const LoginPage: React.FC = () => {
                 </div>
                 <div>
                   <div className="font-semibold text-xs" style={{ color: 'var(--ink)' }}>
-                    Dr. Aris Thorne <span className="font-normal opacity-70">— University Registrar</span>
+                    Dr. Aris Thorne <span className="font-normal opacity-70">— Reviewer</span>
                   </div>
                   <div className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--mut)' }}>
-                    Role: Officer • Knowledge Vault & Policy Indexing
+                    Manages policies and reviews results
                   </div>
                 </div>
               </div>
@@ -96,10 +96,10 @@ export const LoginPage: React.FC = () => {
                 </div>
                 <div>
                   <div className="font-semibold text-xs" style={{ color: 'var(--ink)' }}>
-                    Sarah Jenkins <span className="font-normal opacity-70">— Student / Advisor</span>
+                    Sarah Jenkins <span className="font-normal opacity-70">— User</span>
                   </div>
                   <div className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--mut)' }}>
-                    Role: Student • Advisory AI & Draft Policy Audits
+                    Checks documents against policies
                   </div>
                 </div>
               </div>
@@ -109,8 +109,8 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-between text-xs pt-4 border-t" style={{ borderColor: 'var(--line)', color: 'var(--mut)' }}>
-          <span>Agentic Unified Reliability Auditor</span>
-          <span>Trust • Transparency • Reliability</span>
+          <span>AURA</span>
+          <span>Check documents against your policies</span>
         </div>
       </div>
 
@@ -153,12 +153,12 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <h2 className="text-xl font-bold mb-1" style={{ color: 'var(--ink)' }}>
-            {isSignUp ? 'Register AURA Account' : 'Sign in to your Workspace'}
+            {isSignUp ? 'Create your account' : 'Sign in'}
           </h2>
           <p className="text-xs mb-6" style={{ color: 'var(--mut)' }}>
             {isSignUp
-              ? 'Select your institutional role to access authorized compliance tools.'
-              : 'Sign in with your university credentials or select a demo profile below.'}
+              ? 'Choose how you will use AURA.'
+              : 'Sign in with your email, or try a demo account below.'}
           </p>
 
           {/* Role Selector Card */}
@@ -188,8 +188,8 @@ export const LoginPage: React.FC = () => {
                   <ShieldCheck className="w-4 h-4" style={{ color: 'var(--nav)' }} />
                   {selectedRole === 'officer' && <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--or)' }} />}
                 </div>
-                <div className="font-bold text-xs" style={{ color: 'var(--ink)' }}>Registrar Officer</div>
-                <div className="text-[10px]" style={{ color: 'var(--mut)' }}>Policy & Vault Admin</div>
+                <div className="font-bold text-xs" style={{ color: 'var(--ink)' }}>Reviewer</div>
+                <div className="text-[10px]" style={{ color: 'var(--mut)' }}>Manages policies and reviews results</div>
               </button>
 
               <button
@@ -213,8 +213,8 @@ export const LoginPage: React.FC = () => {
                   <GraduationCap className="w-4 h-4" style={{ color: 'var(--ok)' }} />
                   {selectedRole === 'user' && <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--or)' }} />}
                 </div>
-                <div className="font-bold text-xs" style={{ color: 'var(--ink)' }}>Student / Advisor</div>
-                <div className="text-[10px]" style={{ color: 'var(--mut)' }}>Auditing & Advisory</div>
+                <div className="font-bold text-xs" style={{ color: 'var(--ink)' }}>User</div>
+                <div className="text-[10px]" style={{ color: 'var(--mut)' }}>Checks documents</div>
               </button>
             </div>
           </div>
@@ -227,7 +227,7 @@ export const LoginPage: React.FC = () => {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g., Dr. Aris Thorne"
+                  placeholder="e.g., Alex Morgan"
                   required
                   className="p-2.5 rounded border text-xs outline-none transition-colors"
                   style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--ink)' }}
@@ -236,12 +236,12 @@ export const LoginPage: React.FC = () => {
             )}
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--ink)' }}>University Email</label>
+              <label className="text-xs font-medium" style={{ color: 'var(--ink)' }}>Email</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@university.edu"
+                placeholder="name@example.com"
                 required
                 className="p-2.5 rounded border text-xs outline-none transition-colors"
                 style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--ink)' }}
@@ -250,12 +250,12 @@ export const LoginPage: React.FC = () => {
 
             {isSignUp && (
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium" style={{ color: 'var(--ink)' }}>Department / Faculty</label>
+                <label className="text-xs font-medium" style={{ color: 'var(--ink)' }}>Team or department</label>
                 <input
                   type="text"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="e.g., University Registrar"
+                  placeholder="e.g., Compliance"
                   required
                   className="p-2.5 rounded border text-xs outline-none transition-colors"
                   style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--ink)' }}
@@ -284,7 +284,7 @@ export const LoginPage: React.FC = () => {
                 boxShadow: '0 4px 10px rgba(217, 86, 11, 0.25)',
               }}
             >
-              {isSignUp ? 'Create Authorized Account' : `Sign in as ${selectedRole === 'officer' ? 'Registrar' : 'Student'}`}
+              {isSignUp ? 'Create account' : `Sign in as ${selectedRole === 'officer' ? 'Reviewer' : 'User'}`}
             </button>
 
             {/* Quick Demo Buttons */}
@@ -295,7 +295,7 @@ export const LoginPage: React.FC = () => {
                 className="py-2 px-2.5 rounded border text-[11px] font-semibold text-center transition-colors cursor-pointer"
                 style={{ borderColor: 'var(--line)', background: 'var(--card)', color: 'var(--ink)' }}
               >
-                Sign in as Registrar
+                Sign in as Reviewer
               </button>
               <button
                 type="button"
@@ -303,7 +303,7 @@ export const LoginPage: React.FC = () => {
                 className="py-2 px-2.5 rounded border text-[11px] font-semibold text-center transition-colors cursor-pointer"
                 style={{ borderColor: 'var(--line)', background: 'var(--card)', color: 'var(--ink)' }}
               >
-                Sign in as Student
+                Sign in as User
               </button>
             </div>
           </form>

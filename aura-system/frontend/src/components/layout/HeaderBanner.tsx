@@ -84,12 +84,12 @@ export const HeaderBanner: React.FC = () => {
             className="w-2 h-2 rounded-full shrink-0"
             style={{ background: backendStatus === 'Online' ? 'var(--ok)' : 'var(--err)' }}
           />
-          <span style={{ color: 'var(--mut)' }}>Backend:</span>
+          <span style={{ color: 'var(--mut)' }}>Status:</span>
           <span
             className="font-semibold"
             style={{ color: backendStatus === 'Online' ? 'var(--ok)' : 'var(--err)' }}
           >
-            {backendStatus}
+            {backendStatus === 'Online' ? 'Connected' : 'Not connected'}
           </span>
         </div>
 
@@ -124,7 +124,7 @@ export const HeaderBanner: React.FC = () => {
                   {currentUser.name}
                 </div>
                 <div className="text-[10px] mt-0.5 leading-none" style={{ color: 'var(--mut)' }}>
-                  {currentUser.role === 'officer' ? 'Registrar Officer' : 'Student / Advisor'}
+                  {currentUser.role === 'officer' ? 'Reviewer' : 'User'}
                 </div>
               </div>
 
@@ -157,14 +157,14 @@ export const HeaderBanner: React.FC = () => {
                   background: currentUser.role === 'officer' ? 'rgba(22, 52, 95, 0.1)' : 'rgba(31, 157, 85, 0.1)',
                   color: currentUser.role === 'officer' ? 'var(--nav)' : 'var(--ok)',
                 }}>
-                  {currentUser.role === 'officer' ? 'Institutional Officer' : 'Student Account'} • {currentUser.department}
+                  {currentUser.role === 'officer' ? 'Reviewer account' : 'User account'} • {currentUser.department}
                 </div>
               </div>
 
-              {/* Account Switch Quick Action */}
+              {import.meta.env.VITE_DEV_ROLE_SWITCH === 'true' && (
               <div className="p-1">
                 <div className="text-[10px] font-semibold uppercase px-2 py-1" style={{ color: 'var(--mut)' }}>
-                  Switch Workspace Role:
+                  Switch role (testing only):
                 </div>
                 {currentUser.role === 'officer' ? (
                   <button
@@ -177,7 +177,7 @@ export const HeaderBanner: React.FC = () => {
                   >
                     <span className="flex items-center gap-2">
                       <GraduationCap className="w-4 h-4 text-emerald-600" />
-                      <span>Switch to Student Workspace</span>
+                      <span>Switch to User view</span>
                     </span>
                     <Repeat className="w-3.5 h-3.5 text-slate-400" />
                   </button>
@@ -192,12 +192,13 @@ export const HeaderBanner: React.FC = () => {
                   >
                     <span className="flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-navy-900" />
-                      <span>Switch to Registrar Officer</span>
+                      <span>Switch to Reviewer view</span>
                     </span>
                     <Repeat className="w-3.5 h-3.5 text-slate-400" />
                   </button>
                 )}
               </div>
+              )}
 
               <div className="border-t pt-1" style={{ borderColor: 'var(--line)' }}>
                 <button
@@ -209,7 +210,7 @@ export const HeaderBanner: React.FC = () => {
                   className="w-full text-left p-2 rounded flex items-center gap-2 hover:bg-rose-50 text-rose-700 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Log out of account</span>
+                  <span>Sign out</span>
                 </button>
               </div>
             </div>
@@ -235,10 +236,10 @@ export const HeaderBanner: React.FC = () => {
           onClick={() => auraStore.setViewState('landing')}
           className="flex items-center gap-1.5 font-medium transition-colors cursor-pointer hover:opacity-80"
           style={{ color: 'var(--mut)' }}
-          title="Return to Landing Page"
+          title="Back to the home page"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Exit to Home</span>
+          <span className="hidden sm:inline">Home</span>
         </button>
       </div>
     </header>

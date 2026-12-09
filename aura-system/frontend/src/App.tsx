@@ -18,7 +18,7 @@ export default function App() {
 
   // Check backend health on mount
   useEffect(() => {
-    fetch('http://localhost:8000/health')
+    fetch(`${import.meta.env.VITE_API_URL ?? 'http://localhost:8000'}/health`)
       .then((res) => res.json())
       .then((data) => auraStore.setBackendStatus(data.status === 'healthy' ? 'Online' : 'Offline'))
       .catch(() => auraStore.setBackendStatus('Offline'));

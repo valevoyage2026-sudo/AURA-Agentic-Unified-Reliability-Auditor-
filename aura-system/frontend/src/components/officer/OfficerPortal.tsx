@@ -197,9 +197,9 @@ export const OfficerPortal: React.FC = () => {
       const data = await response.json();
 
       await fetchDocuments();
-      showNotification(`Successfully indexed official policy "${file.name}" (${data.total_chunks} passages).`);
+      showNotification(`Added policy "${file.name}".`);
     } catch {
-      showNotification(`Failed to upload policy. Verify officer credentials and backend health.`, 'error');
+      showNotification(`We could not add this policy. Please try again.`, 'error');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -217,9 +217,9 @@ export const OfficerPortal: React.FC = () => {
       if (!response.ok) throw new Error('Sync failed');
       const data = await response.json();
       await fetchDocuments();
-      showNotification(`Reconciled Ground Truth: ${data.indexed_count} policies indexed, ${data.skipped_count} unchanged.`);
+      showNotification(`Sample policies loaded: ${data.indexed_count} added, ${data.skipped_count} already there.`);
     } catch {
-      showNotification('Failed to synchronize starter policies from campus_docs.', 'error');
+      showNotification('We could not load the sample policies. Please try again.', 'error');
     } finally {
       setSyncing(false);
     }
@@ -234,9 +234,9 @@ export const OfficerPortal: React.FC = () => {
 
       if (!response.ok) throw new Error('Delete failed');
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
-      showNotification(`Deactivated official policy "${title}" from retrieval.`);
+      showNotification(`Removed policy "${title}".`);
     } catch {
-      showNotification(`Failed to deactivate policy "${title}".`, 'error');
+      showNotification(`We could not remove "${title}". Please try again.`, 'error');
     }
   };
 
@@ -261,9 +261,9 @@ export const OfficerPortal: React.FC = () => {
       await fetchDocuments();
       setLinkUrl('');
       setLinkTitle('');
-      showNotification(`Successfully ingested and indexed URL (${chunks} passages).`);
+      showNotification(`Policy added from the web page.`);
     } catch {
-      showNotification(`Failed to scrape link: Network error or CORS restriction.`, 'error');
+      showNotification(`We could not read that web page. Check the link and try again.`, 'error');
     } finally {
       setUploading(false);
     }
@@ -286,21 +286,21 @@ export const OfficerPortal: React.FC = () => {
             marginLeft: '-22px',
           }}
         >
-          COMPLIANCE • INSTITUTIONAL REGISTRAR
+          REVIEWER
         </div>
 
         <div className="flex items-center justify-between mt-2.5 pl-3.5">
           <div>
             <h1 className="text-[28px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--ink)' }}>
-              Campus Knowledge Vault & Compliance Administration
+              Policy Library
             </h1>
             <p className="text-[14px] mt-0.5" style={{ color: 'var(--txt)' }}>
-              Authorized Officer Workspace for {currentUser?.name || 'Dr. Aris Thorne'} ({currentUser?.department || 'University Registrar'})
+              Manage the official policies that documents are checked against.{currentUser?.name ? ` Signed in as ${currentUser.name}.` : ''}
             </p>
           </div>
 
           <div className="text-[10.5px] font-mono tracking-[0.22em] uppercase hidden lg:block" style={{ color: 'var(--mut)' }}>
-            CANONICAL GROUND TRUTH • AUDIT ASSURANCE
+            OFFICIAL POLICIES
           </div>
         </div>
 
@@ -321,7 +321,7 @@ export const OfficerPortal: React.FC = () => {
             }}
           >
             <Database className="w-3.5 h-3.5" />
-            <span>Ground Truth Vault ({documents.length})</span>
+            <span>Policies ({documents.length})</span>
           </button>
 
           <button
@@ -339,26 +339,9 @@ export const OfficerPortal: React.FC = () => {
             }}
           >
             <Activity className="w-3.5 h-3.5" />
-            <span>Campus Audit Telemetry</span>
+            <span>Usage</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('config')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-semibold transition-all cursor-pointer border ${
-              activeSubTab === 'config'
-                ? 'shadow-xs'
-                : 'hover:opacity-80'
-            }`}
-            style={{
-              background: activeSubTab === 'config' ? 'var(--nav)' : 'var(--card)',
-              color: activeSubTab === 'config' ? '#fff' : 'var(--ink)',
-              borderColor: activeSubTab === 'config' ? 'var(--nav)' : 'var(--line)',
-            }}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Agent Guardrails & Limits</span>
-          </button>
         </div>
       </div>
 
@@ -391,10 +374,10 @@ export const OfficerPortal: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
                     <UploadCloud className="w-4 h-4" style={{ color: 'var(--or)' }} />
-                    <span>Upload Canonical Document (PDF, MD, TXT)</span>
+                    <span>Add a policy file</span>
                   </div>
                   <p className="text-xs mt-1" style={{ color: 'var(--mut)' }}>
-                    Indexes documents into Qdrant vector space with automatic chunking and SHA-256 integrity hash.
+                    Upload an official policy (PDF, Markdown or text). It is split into sections so statements can be checked against it.
                   </p>
                 </div>
 
@@ -414,10 +397,10 @@ export const OfficerPortal: React.FC = () => {
                     style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(217, 86, 11, 0.25)' }}
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
-                    <span>{uploading ? 'Chunking & Indexing...' : 'Select Document File'}</span>
+                    <span>{uploading ? 'Adding...' : 'Choose a file'}</span>
                   </button>
                   <span className="text-[11px] font-mono" style={{ color: 'var(--mut)' }}>
-                    Max 25MB • Ground Truth Tier 1
+                    Up to 25 MB
                   </span>
                 </div>
               </div>
@@ -427,10 +410,10 @@ export const OfficerPortal: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
                     <Globe className="w-4 h-4" style={{ color: 'var(--nav)' }} />
-                    <span>Ingest Campus Portal URL</span>
+                    <span>Add a policy from a web page</span>
                   </div>
                   <p className="text-xs mt-1" style={{ color: 'var(--mut)' }}>
-                    Scrapes policy web pages, detects revisions, and links live URLs to ground truth.
+                    Reads the policy text from a web page and keeps track of the link.
                   </p>
                 </div>
 
@@ -439,7 +422,7 @@ export const OfficerPortal: React.FC = () => {
                     type="url"
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
-                    placeholder="https://registrar.university.edu/policies/withdrawal"
+                    placeholder="https://example.com/policies/refunds"
                     className="flex-1 p-2 rounded border text-xs outline-none font-mono"
                     style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--ink)' }}
                   />
@@ -450,7 +433,7 @@ export const OfficerPortal: React.FC = () => {
                     className="px-3.5 py-2 rounded text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     style={{ background: 'var(--nav)' }}
                   >
-                    <span>Ingest URL</span>
+                    <span>Add policy</span>
                   </button>
                 </div>
               </div>
@@ -462,7 +445,7 @@ export const OfficerPortal: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Database className="w-4 h-4" style={{ color: 'var(--ink)' }} />
                   <span className="font-bold text-xs uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
-                    Ground Truth Indexed Document Inventory ({filteredDocs.length})
+                    All policies ({filteredDocs.length})
                   </span>
                 </div>
 
@@ -473,10 +456,10 @@ export const OfficerPortal: React.FC = () => {
                     disabled={syncing}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50"
                     style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--ink)' }}
-                    title="Idempotently reconcile starter policies from data/campus_docs/"
+                    title="Load the sample policies that come with AURA"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} style={{ color: 'var(--or)' }} />
-                    <span>{syncing ? 'Reconciling...' : 'Sync Policies'}</span>
+                    <span>{syncing ? 'Loading...' : 'Load sample policies'}</span>
                   </button>
 
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs" style={{ background: 'var(--bg)', borderColor: 'var(--line)' }}>
@@ -497,14 +480,14 @@ export const OfficerPortal: React.FC = () => {
                 <table className="w-full text-left text-xs" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr className="border-b" style={{ borderColor: 'var(--line)', color: 'var(--mut)' }}>
-                      <th className="py-2.5 font-medium">Document Title</th>
-                      <th className="py-2.5 font-medium">Format</th>
-                      <th className="py-2.5 font-medium">Vector Chunks</th>
-                      <th className="py-2.5 font-medium">Trust Tier</th>
-                      <th className="py-2.5 font-medium">Document ID</th>
-                      <th className="py-2.5 font-medium">Indexed Date</th>
+                      <th className="py-2.5 font-medium">Name</th>
+                      <th className="py-2.5 font-medium">File type</th>
+                      <th className="py-2.5 font-medium">Sections</th>
+                      <th className="py-2.5 font-medium">Source level</th>
+                      <th className="py-2.5 font-medium">ID</th>
+                      <th className="py-2.5 font-medium">Added on</th>
                       <th className="py-2.5 font-medium">Status</th>
-                      <th className="py-2.5 font-medium text-right">Action</th>
+                      <th className="py-2.5 font-medium text-right">Remove</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -526,7 +509,7 @@ export const OfficerPortal: React.FC = () => {
                         </td>
                         <td className="py-3">
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: doc.trustTier === 1 ? 'rgba(31, 157, 85, 0.1)' : 'rgba(217, 86, 11, 0.1)', color: doc.trustTier === 1 ? 'var(--ok)' : 'var(--or)' }}>
-                            Tier {doc.trustTier} (Canonical)
+                            {doc.trustTier === 1 ? 'Official' : 'Other'}
                           </span>
                         </td>
                         <td className="py-3 font-mono text-[11px]" style={{ color: 'var(--mut)' }}>
@@ -545,7 +528,7 @@ export const OfficerPortal: React.FC = () => {
                             type="button"
                             onClick={() => handleDeleteDocument(doc.id, doc.title)}
                             className="p-1 rounded hover:bg-red-500/10 text-red-500 transition-colors cursor-pointer"
-                            title="Deactivate and purge policy from retrieval"
+                            title="Remove this policy"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -565,106 +548,29 @@ export const OfficerPortal: React.FC = () => {
             {/* Top Metric Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Total Campus Audits</span>
-                <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ink)' }}>{metrics.total_audits > 0 ? metrics.total_audits : 18}</div>
-                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--ok)' }}>Live audit count</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Documents checked</span>
+                <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ink)' }}>{metrics.total_audits}</div>
+                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--ok)' }}>All time</span>
               </div>
 
               <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Audit Compliance Rate</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Statements that match policy</span>
                 <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ok)' }}>{(metrics.overall_reliability_rate * 100).toFixed(1)}%</div>
-                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--mut)' }}>Deterministic evidence validation</span>
+                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--mut)' }}>Share of checked statements</span>
               </div>
 
               <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Flagged Conflicts</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Conflicts found</span>
                 <div className="text-2xl font-bold mt-2" style={{ color: 'var(--or)' }}>{metrics.contradictions_intercepted}</div>
-                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--or)' }}>Policy contradictions intercepted</span>
+                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--or)' }}>Statements that conflict with a policy</span>
               </div>
 
               <div className="p-4 rounded-lg border flex flex-col justify-between shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Ground Truth Standards</span>
-                <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ink)' }}>{documents.length} Canonical Docs</div>
-                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--ok)' }}>All vector stores online</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>Policies in the library</span>
+                <div className="text-2xl font-bold mt-2" style={{ color: 'var(--ink)' }}>{documents.length}</div>
+                <span className="text-[10px] font-medium mt-1" style={{ color: 'var(--ok)' }}>Ready to use</span>
               </div>
             </div>
-
-            {/* Recent Institutional Audits with Cryptographic Hashes */}
-            <div className="p-5 rounded-lg border flex flex-col gap-4 shadow-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
-              <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--line)' }}>
-                <span className="font-bold text-xs uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
-                  Institutional Audit Trail & Hash Lineage
-                </span>
-                <span className="text-[11px] font-mono" style={{ color: 'var(--mut)' }}>
-                  Cryptographic SHA-256 Verification Records
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-3">
-                {[
-                  {
-                    title: 'Fall 2025 Computer Science Capstone Prerequisite Audit',
-                    trace: 'trace_audit_8ccbb6bf6616',
-                    hash: 'sha256:d82e148bb019f2a938c10427810aa720b8f041289cf0012389ab4102c890124a',
-                    score: 0.98,
-                    status: 'Reliable',
-                    date: '2026-10-26 14:32',
-                  },
-                  {
-                    title: 'Student SAP Appeals & Financial Aid Withdrawal Statement',
-                    trace: 'trace_audit_344696f0937d',
-                    hash: 'sha256:1098234abcf091283e0981240981bdf029831092830918230918230912830918',
-                    score: 0.94,
-                    status: 'Reliable',
-                    date: '2026-10-25 18:20',
-                  },
-                  {
-                    title: 'Academic Integrity Board Sanction Hearing Transcript #204',
-                    trace: 'trace_audit_918274a1029b',
-                    hash: 'sha256:4901823049182039182039182039182039182039182039182039182039182039',
-                    score: 0.88,
-                    status: 'Borderline',
-                    date: '2026-10-25 11:04',
-                  },
-                ].map((item, idx) => (
-                  <div key={idx} className="p-3 rounded border flex items-center justify-between gap-4 text-xs" style={{ background: 'var(--bg)', borderColor: 'var(--line)' }}>
-                    <div>
-                      <div className="font-bold" style={{ color: 'var(--ink)' }}>{item.title}</div>
-                      <div className="flex items-center gap-3 mt-1 text-[11px] font-mono" style={{ color: 'var(--mut)' }}>
-                        <span>Trace: {item.trace}</span>
-                        <span>•</span>
-                        <span>Hash: {item.hash.slice(0, 22)}...</span>
-                        <span>•</span>
-                        <span>{item.date}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-sm" style={{ color: item.status === 'Reliable' ? 'var(--ok)' : 'var(--or)' }}>
-                        {(item.score * 100).toFixed(0)}%
-                      </span>
-                      <span className="px-2 py-0.5 rounded font-bold uppercase text-[10px]" style={{
-                        background: item.status === 'Reliable' ? '#e3f3e8' : 'rgba(217, 86, 11, 0.1)',
-                        color: item.status === 'Reliable' ? 'var(--ok)' : 'var(--or)',
-                      }}>
-                        {item.status}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: AGENT GUARDRAILS & PIPELINE CONFIG */}
-        {activeSubTab === 'config' && (
-          <div className="flex flex-col gap-4">
-            <div className="p-3 rounded border text-xs" style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--txt)' }}>
-              <span className="font-bold" style={{ color: 'var(--ink)' }}>Authorized Administrative Guardrails: </span>
-              Configure autonomous loop thresholds, maximum self-repair caps (default cap = 2), and strict evidence binding rules enforced across all verification agents.
-            </div>
-            <AgentConfigurationPanel />
           </div>
         )}
       </div>
