@@ -5,8 +5,11 @@ and audit logs.
 """
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Float, Integer, Text, JSON, DateTime
+from sqlalchemy import Column, String, Float, Integer, Text, JSON, DateTime, Boolean
 from app.db.session import Base
+
+# Tenant used until authentication supplies a real org_id (token claim).
+DEFAULT_ORG_ID = "default"
 
 
 class AuditLog(Base):
@@ -30,6 +33,7 @@ class VerificationAudit(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     trace_id = Column(String(128), unique=True, index=True, nullable=False)
+    org_id = Column(String(64), index=True, nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID)
     original_text = Column(Text, nullable=False)
     reliability_score = Column(Float, nullable=False, default=0.0)
     reliability_bucket = Column(String(32), nullable=False, default="unresolved")
@@ -44,6 +48,7 @@ class IngestedDocumentDB(Base):
     __tablename__ = "ingested_documents"
 
     doc_id = Column(String(128), primary_key=True, index=True)
+    org_id = Column(String(64), index=True, nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID)
     title = Column(String(512), nullable=False)
     domain = Column(String(64), nullable=False, index=True)
     content = Column(Text, nullable=False)
@@ -58,6 +63,8 @@ class ComplianceAuditReportDB(Base):
     __tablename__ = "compliance_audit_reports"
 
     trace_id = Column(String(128), primary_key=True, index=True)
+    org_id = Column(String(64), index=True, nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID)
+    policy_versions = Column(JSON, nullable=True)
     document_title = Column(String(512), nullable=False)
     domain = Column(String(64), nullable=False, index=True)
     overall_score = Column(Float, nullable=False)
@@ -69,3 +76,61 @@ class ComplianceAuditReportDB(Base):
     claims_breakdown = Column(JSON, nullable=False)
     audit_hash = Column(String(128), nullable=False, unique=True, index=True)
     timestamp = Column(String(128), nullable=False)
+
+
+class PolicyVersionDB(Base):
+    """One row per version of a policy document. New content creates a new version; rows are never overwritten."""
+    __tablename__ = "policy_versions"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    org_id = Column(String(64), index=True, nullable=False, default=DEFAULT_ORG_ID)
+    doc_id = Column(String(128), index=True, nullable=False)
+    version = Column(Integer, nullable=False)
+    title = Column(String(512), nullable=False)
+    content_hash = Column(String(64), nullable=False)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class ReviewDecisionDB(Base):
+    """Append-only log of reviewer decisions on a claim verdict."""
+    __tablename__ = "review_decisions"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    org_id = Column(String(64), index=True, nullable=False, default=DEFAULT_ORG_ID)
+    trace_id = Column(String(128), index=True, nullable=False)
+    claim_id = Column(String(128), nullable=False)
+    reviewer = Column(String(256), nullable=False)
+    original_verdict = Column(String(32), nullable=False)
+    decision = Column(String(16), nullable=False)  # confirm | override
+    new_verdict = Column(String(32), nullable=True)
+    reason = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class OrganizationDB(Base):
+    """A customer organization. Every user, policy, audit and review belongs to exactly one."""
+    __tablename__ = "organizations"
+
+    org_id = Column(String(64), primary_key=True, index=True)
+    name = Column(String(256), nullable=False)
+    policy_pack = Column(String(64), nullable=False, default="registrar")
+    logo_url = Column(String(512), nullable=True)
+    accent_color = Column(String(16), nullable=True)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class UserDB(Base):
+    """A person who signs in. Belongs to one organization and has one role."""
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    email = Column(String(256), unique=True, index=True, nullable=False)
+    name = Column(String(256), nullable=False)
+    role = Column(String(16), nullable=False)  # user | reviewer
+    org_id = Column(String(64), index=True, nullable=False)
+    department = Column(String(256), nullable=True)
+    password_hash = Column(String(256), nullable=True)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

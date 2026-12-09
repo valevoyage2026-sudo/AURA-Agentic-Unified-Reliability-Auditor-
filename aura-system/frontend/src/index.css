@@ -3,16 +3,18 @@
 @tailwind utilities;
 
 :root {
-  --bg: #f8f5f0;
-  --card: #fbf9f5;
-  --line: #e6e0d6;
-  --ink: #12305a;
-  --txt: #2b3a52;
-  --mut: #8a93a3;
-  --or: #d9560b;
-  --or2: #f08a2c;
+  --bg: #ffffff;
+  --card: #ebf4f1;
+  --line: #cfe2da;
+  --ink: #0f3f32;
+  --txt: #1f2937;
+  --mut: #5b7a70;
+  --or: #1e7b5e;
+  --or2: #63b294;
+  --lemon: #bfe0d2;
+  --icon-bg: #e0eee9;
   --ok: #1f9d55;
-  --nav: #16345f;
+  --nav: #0f3f32;
   --err: #c0392b;
 
   --sp-2: 2px;
@@ -31,13 +33,14 @@
   --sp-36: 36px;
 }
 :root[data-theme='dark'], .dark {
-  --bg: #10151e;
-  --card: #171e2a;
-  --line: #2a3445;
-  --ink: #e8eef9;
-  --txt: #c3cddd;
-  --mut: #7f8aa0;
-  --nav: #2b4d86;
+  --icon-bg: #16342c;
+  --bg: #0b1f1a;
+  --card: #102a23;
+  --line: #25443a;
+  --ink: #e7f3ee;
+  --txt: #cfe3da;
+  --mut: #7fa396;
+  --nav: #1e7b5e;
   --err: #c0392b;
 }
 .mount {
@@ -83,7 +86,7 @@ svg.i {
   font-size: 11px;
   letter-spacing: .15em;
   color: var(--or);
-  border-left: 3px solid var(--or);
+  border-left: 3px solid var(--lemon);
   padding-left: 30px;
   margin-left: -22px;
   line-height: 1;
@@ -254,12 +257,12 @@ svg.i {
   display: grid;
   place-items: center;
   font-weight: 600;
-  box-shadow: 0 0 0 4px #f6dcc7;
+  box-shadow: 0 0 0 4px #bfe0d2;
   flex-shrink: 0;
 }
 
 .dark .aura-num {
-  box-shadow: 0 0 0 4px #3d2315;
+  box-shadow: 0 0 0 4px #1b4a3c;
 }
 
 .aura-hd small {
@@ -326,7 +329,7 @@ svg.i {
   display: flex;
   align-items: center;
   gap: 14px;
-  background: #efeae1;
+  background: #e3efea;
   border-radius: 4px;
   padding: 10px 14px;
   font-size: 12.5px;
@@ -336,14 +339,14 @@ svg.i {
 }
 
 .dark .aura-foc {
-  background: #232d3d;
-  color: #c3cddd;
+  background: #16342c;
+  color: #cfe3da;
 }
 
 .aura-foc b {
   font-size: 10.5px;
   letter-spacing: .1em;
-  background: #e6dfd3;
+  background: #dcebe5;
   padding: 4px 8px;
   border-radius: 3px;
   color: var(--ink);
@@ -352,8 +355,8 @@ svg.i {
 }
 
 .dark .aura-foc b {
-  background: #1a2332;
-  color: #e8eef9;
+  background: #102a23;
+  color: #e7f3ee;
 }
 
 .aura-foc span {
@@ -513,10 +516,10 @@ svg.i {
 }
 
 .aura-run .p {
-  background: linear-gradient(90deg, #c94a05, #f08a2c);
+  background: linear-gradient(90deg, #0f3f32, #63b294);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 4px 10px rgba(217, 86, 11, 0.27);
+  box-shadow: 0 4px 10px rgba(30, 123, 94, 0.27);
 }
 
 .aura-run .s {
@@ -622,7 +625,7 @@ svg.i {
   margin-left: auto;
   font-weight: 400;
   font-size: 11px;
-  background: #e8f3ea;
+  background: #e3efea;
   color: var(--ok);
   border-radius: 4px;
   padding: 5px 12px;
@@ -677,12 +680,12 @@ svg.i {
   background: var(--or);
   color: #fff;
   border: 0;
-  box-shadow: 0 0 0 4px #f6dcc7;
+  box-shadow: 0 0 0 4px #bfe0d2;
   font-weight: 600;
 }
 
 .dark .aura-st .c i {
-  box-shadow: 0 0 0 4px #3d2315;
+  box-shadow: 0 0 0 4px #1b4a3c;
 }
 
 .aura-st small {
@@ -846,3 +849,18 @@ svg.i {
 .animate-pulse-glow {
   animation: pulseGlow 2s infinite ease-in-out;
 }
+
+.aura-tabs button.on { box-shadow: inset 0 -3px 0 var(--lemon); }
+.aura-ty.on { box-shadow: inset 0 0 0 0.5px var(--nav), 0 0 0 3px rgba(99, 178, 148, 0.4); }
+
+/* --- Fresh bamboo look: serif titles, pill tag, softer cards --- */
+.aura-serif, .aura-h1 { font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: -0.01em; }
+.aura-pill-tag { display: inline-block; background: #8bb377; color: #ffffff; font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 1; padding: 8px 16px; border-radius: 999px; }
+.dark .aura-pill-tag { background: #2d5a45; color: #dcefe6; }
+.aura-card { border-radius: 16px; }
+.aura-ey { display: inline-block; background: #8bb377; color: #ffffff; border-left: 0; border-radius: 999px; padding: 8px 16px; margin-left: 0; font-weight: 600; }
+.dark .aura-ey { background: #2d5a45; color: #dcefe6; }
+
+.dark .aura-side-art { display: none; }
+.aura-badge { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-weight: 500; }
+.dark .aura-badge { background: transparent; }

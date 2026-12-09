@@ -2,60 +2,67 @@
 
 <!-- impeccable:product-schema 1 -->
 
+> Scope and priorities live in `SCOPE.md`; the work order is in `PLAN.md`.
+
 ## Platform
 
 web
 
 ## Users
-- **Enterprise Compliance Officers, Legal Counsel, and Regulatory Auditors**: Operating in high-stakes environments (finance, healthcare, legal filings) auditing complex reports, contracts, and AI syntheses for regulatory compliance, source validity, and hallucination risk.
-- **AI Systems Engineers & QA Teams**: Benchmarking, validating, and debugging autonomous multi-agent pipelines and LLM deployments prior to production release.
+- **Users**: people who submit a document (a request, claim, filing, appeal or report) and want to know whether each statement in it matches the organization's own policies before it goes further. They are not technical and should never need to understand how the checking works.
+- **Reviewers**: people who own the policy library, review flagged results, confirm or override a verdict with a reason, and watch overall usage. They are accountable for the final decision.
+
+First pilot domain: a university registrar's office (the "registrar" policy pack). Target industries to validate by interview: insurance claims and underwriting, and financial-services communications review.
 
 ## Product Purpose
-AURA (Agentic Unified Reliability Auditor) exists to automate high-stakes compliance and hallucination auditing. Instead of aiming for sub-second consumer chatbot interactions, AURA audits long-form, high-risk documents and AI outputs by breaking them down into atomic verifiable claims, corroborating against multi-source knowledge (semantic vector search and structured knowledge graphs), identifying contradictions and missing citations, and producing verifiable, auditable compliance reports with bounded self-repair. Success means zero undetected regulatory hallucinations or unsubstantiated factual statements passing into high-stakes deliverables.
+AURA is a verifiable compliance-checking engine. It splits a submitted document into individual statements, checks each one against the organization's official documents, and returns a clear result per statement with the exact policy passage behind it. When the policies say nothing about a statement, AURA says so instead of guessing. A human always makes the final decision. Success means no statement is ever marked as matching or conflicting without a traceable source, and reviewers spend less time on routine checks.
 
 ## Positioning
-Unlike generic chatbot evaluators or simple RAG wrappers, AURA is a deterministic multi-agent compliance auditor that treats evidence as binding. It decouples claim decomposition from verification, combines vector retrieval (Qdrant) and structured knowledge graph retrieval, enforces strict precedence rules over evidence verdicts (invalid citations and contradictions override loose semantic similarity), and provides tamper-evident audit trails with bounded autonomous repair.
+Unlike a general chatbot or a simple search-and-answer tool, AURA treats evidence as binding: results come only from the organization's own documents, never from the model's memory. Rules for combining checks are fixed and testable, every result is recorded with the policy versions used, and the output is advisory, with human overrides logged.
 
 ## Operating Context
-- Operational modes:
-  1. **Automated Compliance Auditor Mode**: Batch ingestion and auditing of regulatory reports, contracts, or LLM-generated filings, producing deterministic compliance scores and flagged audit trails.
-  2. **Interactive Audit Workbench Mode**: Real-time operator workspace where compliance officers or AI engineers inspect live agent telemetry, step through claim-by-claim verification graphs, evaluate source trust tiers, and manually review or override self-repair suggestions.
-- Environment & Tools: Desktop web browser connected to the AURA backend, backed by LangGraph orchestration, PostgreSQL audit memory, Qdrant vector store, and structured knowledge graph.
+- One mode in v1: **audit only**. A user submits an existing document and receives a report. There is no generate-and-audit mode.
+- Access: the web app, or a documented REST API with token authentication.
+- Environment: desktop web browser connected to the AURA backend (FastAPI, LangGraph orchestration, PostgreSQL audit store, Qdrant vector store, in-memory relationship graph rebuilt at startup).
 
 ## Capabilities and Constraints
 - Capabilities:
-  - Atomic claim decomposition with verbatim source span mapping and claim typing (`factual-atomic`, `factual-compound`, `citation`, `subjective`, `unverifiable`).
-  - Dual-store retrieval: semantic vector matching (Qdrant) and structured graph relationship queries.
-
-  - Tri-agent verification: Fact Verification Agent (evidence-bound), Citation Verification Agent (entailment and source validation), and Logic/Contradiction Agent (relational cross-claim consistency).
-  - Deterministic evaluation: mathematical aggregation of agent verdicts without LLM subjective drift.
-  - Bounded self-repair loop: automatic targeted re-retrieval and rewriting of unreliable claims bounded by strict iteration caps (`MAX_ITERATIONS = 2`).
-  - Comprehensive telemetry: latency, token counts, model attribution, and agent state streaming.
+  - Statement-level checking with the exact quoted source and a plain-language "what to do next".
+  - Three clear results per statement: matches policy, conflicts with policy, not covered by policy.
+  - Honest abstention for anything the policies do not cover.
+  - Policy library with versions; every report records the versions used.
+  - Reviewer queue to confirm or override results, with a logged reason.
+  - Signed report (JSON now; PDF with a verify page in v1.1).
+  - Usage overview: documents checked, match rate, conflicts found, override and abstention rates.
+  - Policy packs: a domain is a set of documents, statement rules and source levels loaded from configuration. Registrar is the first pack.
 - Constraints:
   - Web platform (React + Vite + TypeScript frontend, FastAPI backend).
-  - Strictly bound to retrieved evidence: agents cannot hallucinate or use internal parametric knowledge to override missing evidence.
-  - No dynamic code execution (`eval`/`exec`) and zero hardcoded credentials.
-  - High visual density and technical mission-control aesthetics as established in `DESIGN.md`.
+  - Strictly bound to retrieved evidence. No verdicts from model memory, no web-search fallback.
+  - Maximum two automatic repair passes.
+  - No dynamic code execution and no hard-coded credentials.
+  - Real sign-in; the role comes from the server, not from the browser.
+  - Plain language in every screen; technical wording only behind an Engineer/Debug flag.
 
 ## Brand Commitments
-- Name: AURA (Agentic Unified Reliability Auditor).
-- Personality & Atmosphere: Mission-control intelligence system, live neural network, forensic auditor, mysterious and technical (avoiding conventional generic purple-gradient SaaS aesthetics).
-- Visual Reference: Bound to `@reference/aura-dashboard-reference.png` and `DESIGN.md` guidelines (three-region desktop layout, glowing nodes, electric blue/cyan/violet palette, monospace telemetry).
+- Name: AURA.
+- Personality: calm, clear, trustworthy, like a careful document reviewer. Avoid the "mission control" look for users; it is acceptable only in the debug view.
+- Visual reference: `DESIGN.md`, softened toward a readable document-review style. The dark theme stays available as an option.
 
 ## Evidence on Hand
-- Full architectural specifications and system layer diagrams in `Architecture.md` and `Readme.md`.
-- Formal agent contracts, guardrails, and failure modes in `AGENTS.md`.
-- Canonical design system and visual language in `DESIGN.md` with visual reference in `aura-system/reference/aura-dashboard-reference.png`.
-- Existing web frontend codebase in `aura-system/frontend` (React 18, Vite, TypeScript, Tailwind CSS, Lucide icons).
+- Architecture and agent contracts: `Architecture.md`, `AGENTS.md`.
+- Scope, plan and metrics: `SCOPE.md`, `PLAN.md`, `aura-system/backend/benchmarks/`.
+- Design system: `DESIGN.md`.
+- Frontend: `aura-system/frontend` (React 18, Vite, TypeScript, Tailwind CSS, Lucide icons).
 
 ## Product Principles
-- **Evidence Over Belief**: An unverified claim is marked insufficient; absence of evidence is never treated as factual contradiction, and model parametric knowledge never overrides retrieved proof.
-- **Traceability at Every Hop**: Every claim must map back to an exact character span in the source text, every verdict must cite explicit evidence references, and all transitions are persisted to the audit trail.
-- **Deterministic Precedence**: Reliability scoring follows strict programmatic rules rather than probabilistic vibes: citation invalidity and direct contradictions strictly take precedence over weighted confidence.
-- **Bounded Autonomous Repair**: Self-repair is targeted, rewrites only unreliable claims using retrieved evidence without modifying verified claims, and strictly terminates within the iteration cap.
-- **Dual-Audience Precision**: The interface effortlessly shifts between high-throughput compliance audit review for analysts and deep telemetry/graph introspection for AI systems engineers.
+- **Evidence over belief**: no evidence means "not covered by policy", never "wrong". Model memory never overrides a policy.
+- **Traceable**: every result points to an exact statement in the document and an exact passage in a policy.
+- **Fixed rules**: the same document always gives the same result; invalid references and clear conflicts are never averaged away.
+- **A person decides**: output is advice. Overrides are logged with a reason.
+- **Plain language**: a non-technical person should understand every label without help.
+- **Honest about limits**: say what could not be checked as clearly as what was.
 
 ## Accessibility & Inclusion
-- High contrast technical typography (Inter/Space Grotesk with JetBrains Mono for telemetry) against deep dark backgrounds.
-- WCAG AA compliant contrast ratios for status indicators and data labels.
-- Keyboard accessible navigation across workbench tabs and inspector drawers.
+- WCAG AA contrast for text, status colors and labels; never rely on color alone for a result.
+- Fully keyboard accessible, starting with the document-check flow.
+- Short sentences and everyday words in every screen and message.

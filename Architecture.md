@@ -1,13 +1,13 @@
-# AURA — Agentic Multi-Agent Framework for LLM Fact Verification & Hallucination Mitigation
+# AURA — Verifiable Compliance-Checking Engine
 
-**Status:** Design v2 (realistic/production-oriented revision)
-**Scope:** This document extends the original AURA design with concrete decision rules, termination conditions, cost controls, and failure-mode handling that a v1 diagram-only spec typically omits.
+**Status:** Design v3, aligned to `SCOPE.md` (v1 / v1.1)
+**Scope:** Concrete decision rules, termination conditions, cost controls and failure-mode handling. v1 is **audit-only**, uses an **in-memory relationship graph** (Neo4j deferred), and runs on **policy packs** (a domain is a set of documents, statement rules and source levels loaded from configuration; registrar is the first pack).
 
 ---
 
 ## 1. System Purpose
 
-AURA audits an LLM-generated response (or a user query + response pair), verifies its factual claims against external evidence, scores its reliability, and — when necessary — repairs unsupported or contradictory portions before returning a final answer.
+AURA audits a submitted document (a request, claim, filing, appeal or LLM-produced text), verifies each statement against the organization's own authoritative documents, scores its reliability, and, when necessary, suggests repairs for unsupported or contradictory portions. Output is advisory; a person makes the final decision.
 
 AURA does **not** claim to eliminate hallucination. Its actual guarantee is narrower and more honest:
 
@@ -53,14 +53,16 @@ User Query / LLM Response
 ## 3. Components (with the gaps filled in)
 
 ### 3.1 Input Layer
-Accepts either a raw user query (AURA generates + audits in one pass) or an existing LLM response (AURA audits only). This distinction should be an explicit `mode` flag passed downstream — several other components behave differently depending on it (e.g., the Planner decomposes differently, and the Evaluator's baseline confidence prior differs).
+Accepts an existing document (text, or text-based PDF/DOCX) and audits it in memory; submitted documents are never written to the policy store. v1 has no generate-and-audit mode: the `mode` field is fixed to `audit_only`. Access is through the web app or a documented REST API with token authentication; every request carries an `org_id` taken from the token.
 
 ### 3.2 Orchestrator (LangGraph)
 Owns workflow state as a typed object, not a loose dict:
 
 ```python
 class AuraState(TypedDict):
-    mode: Literal["generate_and_audit", "audit_only"]
+    mode: Literal["audit_only"]             # generate_and_audit removed in v1
+    org_id: str                             # tenant isolation, from the auth token
+    policy_versions: dict[str, str]         # policy_id -> version used by this audit
     original_text: str
     claims: list[Claim]
     evidence: dict[str, list[Evidence]]     # claim_id -> evidence
@@ -92,7 +94,7 @@ Breaks the response into atomic, independently-checkable claims. Each claim gets
 ### 3.4 Retrieval Layer (Vector DB + Knowledge Graph)
 
 - **Qdrant (vector):** semantic similarity retrieval over indexed trusted documents. Returns top-k passages with cosine similarity scores.
-- **Neo4j (graph):** entity/relationship lookups for structured contradiction checks (dates, numeric facts, named-entity relationships).
+- **In-memory relationship graph (v1):** entity/relationship lookups for structured contradiction checks (dates, numeric facts, prerequisites), rebuilt from the policy library at startup. A persistent graph store (Neo4j or similar) is deferred to v1.1 and only if scale requires it.
 
 **Gap filled — retrieval confidence, not just retrieval presence.** Every evidence item carries a `confidence` score derived from similarity/relationship-match strength, not just a binary hit/miss. The Fact Agent must weigh evidence quality, not just count:
 
@@ -156,8 +158,16 @@ Stores: full trace per request (`trace_id`), every claim + verdict + evidence re
 ### 3.8 Response Refinement / Self-Repair Agent
 Rewrites only claims flagged `unreliable`, using the evidence already retrieved (does not re-query external sources unless retrieval was itself flagged `insufficient_evidence`, in which case it hedges the language instead of inventing a correction). Explicit constraint: the repair agent is **not allowed to introduce new unverified factual claims** — its edits are restricted to (a) removing the unsupported claim, (b) rewriting it to match retrieved evidence, or (c) adding an explicit uncertainty qualifier. This constraint should be enforced structurally (a post-repair pass through the Fact Agent again, bounded by the `max_iterations` cap from 3.2), not just instructed via prompt.
 
-### 3.9 Human-in-the-loop escape hatch (new — not in v1)
+### 3.9 Human review queue (v1)
 Claims marked `unresolved` after hitting `max_iterations`, or any `borderline` result, should be surfaced to the end user as a visible caveat ("this statement could not be independently verified") rather than silently passed through as if fully verified. For high-stakes deployments (medical/legal/financial), route `unresolved` and `borderline` claims to a human review queue instead of auto-publishing. This is the realistic alternative to pretending the pipeline achieves 100% automated coverage.
+
+### 3.10 Policy packs, tenancy and API (v1)
+- **Policy pack:** configuration that defines a domain: its documents, claim-type rules, source trust tiers and display wording. v1 ships one pack (registrar) behind a clean interface. No plugin system until a second domain exists.
+- **Policy versions:** every policy has versions; each audit records the versions it used, so any past result can be reproduced.
+- **Organizations:** an `organizations` table (`org_id` slug, name, policy pack, logo, accent color) and a `users` table (email, role `user` or `reviewer`, one `org_id`). Policies, audits, reviews and users carry the `org_id`, enforced in every query. The org profile is returned with the signed-in user so the app can show the organization's name, logo and accent. Cross-organization access is never allowed; there is no shared data between organizations.
+- **Reviewer actions:** confirm or override a verdict with a reason; every action is logged with user, time and the original verdict.
+- **Metrics for buyers:** override rate, abstention rate, statements per audit and time per review, computed from the audit store.
+- **Authentication:** role and `org_id` come from a signed token. No role is accepted from the browser.
 
 ---
 
@@ -185,7 +195,7 @@ Track and log per-request: total LLM calls, total tokens, wall-clock latency, co
 | LLM/tool integration | LangChain | Prompt templates, retriever interfaces |
 | Local inference | Ollama | Routing target for low-stakes/high-confidence claims |
 | Vector retrieval | Qdrant | Semantic evidence search |
-| Knowledge graph | Neo4j | Structured relationship verification |
+| Knowledge graph | In-memory (Neo4j deferred to v1.1) | Structured relationship verification |
 | Structured/audit data | PostgreSQL | Trace logs, verdicts, human-override records |
 | Backend | FastAPI | Async-first, matches the concurrency needs in Section 4 |
 | Frontend | React | Displays reliability scores + caveats, not just final text |

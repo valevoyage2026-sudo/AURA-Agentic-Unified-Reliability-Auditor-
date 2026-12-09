@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../../services/apiClient';
 import {
   Sliders,
   Save,
@@ -19,7 +20,7 @@ import { useAuraStore } from '../../store/useAuraStore';
 export interface PipelineConfigState {
   orchestrator: {
     max_iterations: number;
-    mode: 'generate_and_audit' | 'audit_only';
+    mode: 'audit_only';
     audit_store_persist: boolean;
   };
   planner: {
@@ -78,7 +79,7 @@ export const AgentConfigurationPanel: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('http://localhost:8000/v1/config/pipeline')
+    apiFetch('/v1/config/pipeline')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && Object.keys(data).length > 0) {
@@ -92,7 +93,7 @@ export const AgentConfigurationPanel: React.FC = () => {
     setSaving(true);
     setStatusMsg(null);
     try {
-      const res = await fetch('http://localhost:8000/v1/config/pipeline', {
+      const res = await apiFetch('/v1/config/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),
@@ -191,11 +192,11 @@ export const AgentConfigurationPanel: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* 1. Orchestrator Controller */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <Layers className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -228,7 +229,6 @@ export const AgentConfigurationPanel: React.FC = () => {
                 className={inputClass}
               >
                 <option value="audit_only">Audit Only (Compliance)</option>
-                <option value="generate_and_audit">Generate & Audit (Full)</option>
               </select>
             </div>
           </div>
@@ -236,11 +236,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 2. Planner & Decomposition */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <HelpCircle className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -284,11 +284,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 3. Retrieval & Vector Store */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <Search className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -346,11 +346,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 4. Fact Verification Agent */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <CheckCircle className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -395,11 +395,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 5. Citation Verification Agent */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <FileText className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -440,11 +440,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 6. Contradiction & Logic Agent */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -486,11 +486,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 7. Evaluator Agent */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <Scale className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
@@ -539,11 +539,11 @@ export const AgentConfigurationPanel: React.FC = () => {
 
         {/* 8. Self-Repair / Refinement Agent */}
         <div className={`p-5 rounded-lg border flex flex-col gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700 shadow-xs ${
-          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5]'
+          isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3 border-[#F0EBE0] dark:border-navy-800">
+          <div className="flex items-center justify-between border-b pb-3 border-[#dcebe5] dark:border-navy-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#FAF8F3] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#E8E2D5] dark:border-navy-800">
+              <div className="w-7 h-7 rounded-md bg-[#ebf4f1] dark:bg-navy-950 text-navy-800 dark:text-slate-200 flex items-center justify-center border border-[#cfe2da] dark:border-navy-800">
                 <Sparkles className="w-4 h-4" />
               </div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">

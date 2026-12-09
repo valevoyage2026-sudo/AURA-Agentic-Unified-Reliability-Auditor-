@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # Pipeline Scoping
     MAX_ITERATIONS: int = 2
 
+    # Authentication
+    AUTH_SECRET: str = ""  # required when ENVIRONMENT=production
+    AUTH_TOKEN_TTL_MINUTES: int = 480
+    ALLOW_DEMO_LOGIN: bool = False  # development only
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

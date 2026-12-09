@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../../services/apiClient';
 import {
   ShieldCheck,
   FileText,
@@ -31,59 +32,6 @@ interface AuditRecord {
   traceId: string;
 }
 
-const sampleAudits: AuditRecord[] = [
-  {
-    id: 'aud-101',
-    title: 'Q3 Enterprise Financial & SEC 10-Q Disclosure',
-    domain: 'Financial',
-    timestamp: '2026-09-30 18:42:10',
-    claimsCount: 12,
-    score: 0.96,
-    status: 'Reliable',
-    traceId: 'trace_fin_98a72b',
-  },
-  {
-    id: 'aud-102',
-    title: 'Master Services Agreement (MSA) - Liability & GDPR Clause',
-    domain: 'Legal',
-    timestamp: '2026-09-30 17:15:04',
-    claimsCount: 8,
-    score: 0.91,
-    status: 'Reliable',
-    traceId: 'trace_leg_44f1c9',
-  },
-  {
-    id: 'aud-103',
-    title: 'Phase II Clinical Trial Protocol Dosage Audit',
-    domain: 'Healthcare',
-    timestamp: '2026-09-30 15:30:22',
-    claimsCount: 15,
-    score: 0.68,
-    status: 'Borderline',
-    traceId: 'trace_med_12e98d',
-  },
-  {
-    id: 'aud-104',
-    title: 'SOC 2 Type II Infrastructure Security Assessment',
-    domain: 'Regulatory',
-    timestamp: '2026-09-30 14:02:18',
-    claimsCount: 10,
-    score: 0.98,
-    status: 'Reliable',
-    traceId: 'trace_reg_77c3a0',
-  },
-  {
-    id: 'aud-105',
-    title: 'CS 301 Prerequisites & Fall Add/Drop Deadline Audit',
-    domain: 'Academic',
-    timestamp: '2026-10-26 11:20:45',
-    claimsCount: 6,
-    score: 0.94,
-    status: 'Reliable',
-    traceId: 'trace_acad_88d4c1',
-  },
-];
-
 const agentIcons: Record<string, React.FC<{ className?: string }>> = {
   orchestrator: Layers,
   planner: HelpCircle,
@@ -109,21 +57,21 @@ export const MinimalDashboard: React.FC = () => {
     ground_truth_documents_active: number;
   }>({
     total_audits: 0,
-    overall_reliability_rate: 0.95,
+    overall_reliability_rate: 0,
     contradictions_intercepted: 0,
-    ground_truth_documents_active: 4,
+    ground_truth_documents_active: 0,
   });
-  const [liveReports, setLiveReports] = useState<AuditRecord[]>(sampleAudits);
+  const [liveReports, setLiveReports] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       setLoading(true);
-      const role = currentUser?.role || 'officer';
+      const role = currentUser?.role || 'reviewer';
       try {
         const [mRes, rRes] = await Promise.all([
-          fetch('http://localhost:8000/v1/audit/metrics', { headers: { 'X-AURA-Role': role } }),
-          fetch('http://localhost:8000/v1/audit/reports', { headers: { 'X-AURA-Role': role } }),
+          apiFetch('/v1/audit/metrics'),
+          apiFetch('/v1/audit/reports'),
         ]);
         if (mRes.ok) {
           const mData = await mRes.json();
@@ -145,7 +93,7 @@ export const MinimalDashboard: React.FC = () => {
           }
         }
       } catch {
-        // Fallback to sample data if offline
+        // Offline: show an empty list
       } finally {
         setLoading(false);
       }
@@ -167,14 +115,14 @@ export const MinimalDashboard: React.FC = () => {
       {/* Editorial Header (per aura.html measurements) */}
       <div className="relative mb-1">
         <div className="aura-ey font-bold uppercase">
-          TELEMETRY &amp; REAL-TIME HEALTH
+          OVERVIEW
         </div>
-        <h1 className="aura-h1">Campus Compliance Telemetry</h1>
+        <h1 className="aura-h1">Overview</h1>
         <div className="aura-lead">
-          System-wide audit trace verification, deterministic reliability indexing, and agent pipeline observability.
+          See how many documents have been checked, how many statements match your policies, and the full list of reports.
         </div>
         <div className="aura-tag font-mono hidden md:block select-none">
-          SYSTEM HEALTH &nbsp;/&nbsp; DETERMINISTIC AUDITING
+          REVIEWER
         </div>
       </div>
       {/* Top Overview Metric Cards - Warm Editorial & Deep Navy Architecture */}
@@ -186,7 +134,7 @@ export const MinimalDashboard: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>
-              Total Audits
+              Documents checked
             </span>
             <div className="p-1.5 rounded-md" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
               <FileText className="w-4 h-4" />
@@ -200,7 +148,7 @@ export const MinimalDashboard: React.FC = () => {
               className="text-xs font-semibold px-2 py-0.5 rounded border"
               style={{ background: 'var(--bg)', color: 'var(--txt)', borderColor: 'var(--line)' }}
             >
-              Live count
+              All time
             </span>
           </div>
         </div>
@@ -212,7 +160,7 @@ export const MinimalDashboard: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>
-              Reliability Score
+              Statements that match policy
             </span>
             <div className="p-1.5 rounded-md" style={{ background: 'rgba(31, 157, 85, 0.1)', color: 'var(--ok)' }}>
               <ShieldCheck className="w-4 h-4" />
@@ -226,7 +174,7 @@ export const MinimalDashboard: React.FC = () => {
               className="text-xs font-semibold px-2 py-0.5 rounded border"
               style={{ background: 'rgba(31, 157, 85, 0.08)', color: 'var(--ok)', borderColor: 'rgba(31, 157, 85, 0.25)' }}
             >
-              Deterministic
+              Share checked
             </span>
           </div>
         </div>
@@ -238,9 +186,9 @@ export const MinimalDashboard: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>
-              Flagged Contradictions
+              Conflicts found
             </span>
-            <div className="p-1.5 rounded-md" style={{ background: 'rgba(217, 86, 11, 0.1)', color: 'var(--or)' }}>
+            <div className="p-1.5 rounded-md" style={{ background: 'rgba(30, 123, 94, 0.1)', color: 'var(--or)' }}>
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
@@ -250,9 +198,9 @@ export const MinimalDashboard: React.FC = () => {
             </span>
             <span
               className="text-xs font-semibold px-2 py-0.5 rounded border"
-              style={{ background: 'rgba(217, 86, 11, 0.08)', color: 'var(--or)', borderColor: 'rgba(217, 86, 11, 0.25)' }}
+              style={{ background: 'rgba(30, 123, 94, 0.08)', color: 'var(--or)', borderColor: 'rgba(30, 123, 94, 0.25)' }}
             >
-              Intercepted
+              Needs review
             </span>
           </div>
         </div>
@@ -264,7 +212,7 @@ export const MinimalDashboard: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>
-              Knowledge Base
+              Policy library
             </span>
             <div className="p-1.5 rounded-md" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
               <Database className="w-4 h-4" />
@@ -278,127 +226,13 @@ export const MinimalDashboard: React.FC = () => {
               className="text-xs font-semibold px-2 py-0.5 rounded border"
               style={{ background: 'var(--bg)', color: 'var(--txt)', borderColor: 'var(--line)' }}
             >
-              Active Policies
+              In use
             </span>
           </div>
         </div>
       </div>
 
-      {/* Live Agent Network Telemetry Grid - Warm Editorial Status Architecture */}
-      <div
-        className="p-4 rounded-lg border flex flex-col gap-3.5"
-        style={{ background: 'var(--card)', borderColor: 'var(--line)' }}
-      >
-        <div className="flex items-center justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[var(--or)]" />
-            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
-              Live Agent Telemetry & Processing Nodes
-            </span>
-          </div>
-          <span className="text-xs font-mono" style={{ color: 'var(--mut)' }}>
-            8 Pipeline Agents Active
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {agentList.map((agent) => {
-            const isProcessing = agent.status === 'active';
-            const isConflict = agent.status === 'conflict';
-            const AgentIcon = agentIcons[agent.id] || Cpu;
-
-            let cardStyle: React.CSSProperties = {
-              background: 'var(--bg)',
-              borderColor: 'var(--line)',
-            };
-            let iconBoxStyle: React.CSSProperties = {
-              background: 'var(--card)',
-              color: 'var(--ink)',
-              borderColor: 'var(--line)',
-            };
-            let statusPillStyle: React.CSSProperties = {
-              background: 'var(--card)',
-              color: 'var(--mut)',
-              borderColor: 'var(--line)',
-            };
-
-            if (isConflict) {
-              cardStyle = {
-                background: 'rgba(217, 86, 11, 0.04)',
-                borderColor: 'rgba(217, 86, 11, 0.35)',
-              };
-              iconBoxStyle = {
-                background: 'rgba(217, 86, 11, 0.12)',
-                color: 'var(--or)',
-                borderColor: 'rgba(217, 86, 11, 0.3)',
-              };
-              statusPillStyle = {
-                background: 'rgba(217, 86, 11, 0.1)',
-                color: 'var(--or)',
-                borderColor: 'rgba(217, 86, 11, 0.3)',
-              };
-            } else if (isProcessing) {
-              cardStyle = {
-                background: 'rgba(22, 52, 95, 0.04)',
-                borderColor: 'rgba(22, 52, 95, 0.35)',
-              };
-              iconBoxStyle = {
-                background: 'rgba(22, 52, 95, 0.12)',
-                color: 'var(--nav)',
-                borderColor: 'rgba(22, 52, 95, 0.3)',
-              };
-              statusPillStyle = {
-                background: 'rgba(22, 52, 95, 0.1)',
-                color: 'var(--nav)',
-                borderColor: 'rgba(22, 52, 95, 0.3)',
-              };
-            }
-
-            return (
-              <div
-                key={agent.id}
-                className="p-3 rounded-lg border text-xs flex flex-col gap-2 transition-all shadow-xs"
-                style={cardStyle}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="w-6 h-6 rounded flex items-center justify-center border"
-                      style={iconBoxStyle}
-                    >
-                      <AgentIcon className="w-3.5 h-3.5" />
-                    </div>
-                    <span className="font-semibold text-xs" style={{ color: 'var(--ink)' }}>
-                      {agent.name}
-                    </span>
-                  </div>
-                  <span
-                    className="text-[10px] px-2 py-0.5 rounded font-mono uppercase font-semibold border"
-                    style={statusPillStyle}
-                  >
-                    {agent.status}
-                  </span>
-                </div>
-                <div className="text-[11px] line-clamp-1" style={{ color: 'var(--txt)' }}>
-                  {agent.role}
-                </div>
-                <div
-                  className="flex items-center justify-between pt-1.5 border-t text-[10px] font-mono tabular-nums"
-                  style={{ borderColor: 'var(--line)', color: 'var(--mut)' }}
-                >
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-[var(--mut)]" />
-                    {agent.latencyMs}ms
-                  </span>
-                  <span>{agent.tokens.toLocaleString()} tok</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Main Audit Executions Center - Warm Editorial Table */}
+{/* Main Audit Executions Center - Warm Editorial Table */}
       <div
         className="flex-1 rounded-lg border flex flex-col overflow-hidden shadow-xs"
         style={{ background: 'var(--card)', borderColor: 'var(--line)' }}
@@ -410,10 +244,10 @@ export const MinimalDashboard: React.FC = () => {
         >
           <div>
             <div className="text-sm font-bold flex items-center gap-2" style={{ color: 'var(--ink)' }}>
-              High-Stakes Audit Execution History
+              All reports
             </div>
             <div className="text-xs mt-0.5" style={{ color: 'var(--mut)' }}>
-              Verified compliance reports with cryptographic certificate lineage.
+              Every document that has been checked.
             </div>
           </div>
 
@@ -426,7 +260,7 @@ export const MinimalDashboard: React.FC = () => {
               <Search className="w-3.5 h-3.5" style={{ color: 'var(--mut)' }} />
               <input
                 type="text"
-                placeholder="Search report title or trace..."
+                placeholder="Search by document name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="bg-transparent outline-none w-44 text-xs font-medium"
@@ -434,38 +268,17 @@ export const MinimalDashboard: React.FC = () => {
               />
             </div>
 
-            {/* Filter Selector */}
-            <div
-              className="flex items-center gap-1 p-0.5 rounded-md border"
-              style={{ background: 'var(--card)', borderColor: 'var(--line)' }}
-            >
-              {['All', 'Financial', 'Legal', 'Healthcare', 'Regulatory', 'Academic'].map((d) => (
-                <button
-                  key={d}
-                  onClick={() => setFilterDomain(d)}
-                  className="px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer"
-                  style={
-                    filterDomain === d
-                      ? { background: 'var(--nav)', color: '#fff', fontWeight: 600 }
-                      : { color: 'var(--txt)' }
-                  }
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-
-            {/* New Audit Button */}
+{/* New Audit Button */}
             <button
               onClick={() => auraStore.setActiveTab('AuditWorkbench')}
               className="px-3.5 py-1.5 rounded-md font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               style={{
-                background: 'linear-gradient(90deg, #c94a05, #f08a2c)',
+                background: 'linear-gradient(90deg, #0f3f32, #63b294)',
                 color: '#fff',
-                boxShadow: '0 4px 10px rgba(217, 86, 11, 0.27)',
+                boxShadow: '0 4px 10px rgba(30, 123, 94, 0.27)',
               }}
             >
-              New Audit <ArrowUpRight className="w-3.5 h-3.5" />
+              Check a document <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -478,14 +291,12 @@ export const MinimalDashboard: React.FC = () => {
                 className="border-b text-[10px] font-bold uppercase tracking-wider"
                 style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--mut)' }}
               >
-                <th className="py-2.5 px-4">Document Title</th>
-                <th className="py-2.5 px-4">Domain</th>
-                <th className="py-2.5 px-4">Timestamp</th>
-                <th className="py-2.5 px-4">Claims</th>
-                <th className="py-2.5 px-4">Reliability Score</th>
+                <th className="py-2.5 px-4">Document</th>
+                <th className="py-2.5 px-4">Date</th>
+                <th className="py-2.5 px-4">Statements</th>
+                <th className="py-2.5 px-4">Policy match</th>
                 <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-4">Trace ID</th>
-                <th className="py-2.5 px-4 text-right">Action</th>
+                <th className="py-2.5 px-4">Report ID</th>
               </tr>
             </thead>
             <tbody>
@@ -498,19 +309,11 @@ export const MinimalDashboard: React.FC = () => {
                   <td className="py-3 px-4 font-semibold" style={{ color: 'var(--ink)' }}>
                     {item.title}
                   </td>
-                  <td className="py-3 px-4">
-                    <span
-                      className="px-2 py-0.5 rounded text-[11px] font-medium border"
-                      style={{ background: 'var(--bg)', color: 'var(--txt)', borderColor: 'var(--line)' }}
-                    >
-                      {item.domain}
-                    </span>
-                  </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-[11px]" style={{ color: 'var(--mut)' }}>
                     {item.timestamp}
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums" style={{ color: 'var(--txt)' }}>
-                    {item.claimsCount} claims
+                    {item.claimsCount}
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums font-bold" style={{ color: 'var(--ink)' }}>
                     {(item.score * 100).toFixed(1)}%
@@ -526,31 +329,27 @@ export const MinimalDashboard: React.FC = () => {
                               borderColor: 'rgba(31, 157, 85, 0.25)',
                             }
                           : {
-                              background: 'rgba(217, 86, 11, 0.1)',
+                              background: 'rgba(30, 123, 94, 0.1)',
                               color: 'var(--or)',
-                              borderColor: 'rgba(217, 86, 11, 0.25)',
+                              borderColor: 'rgba(30, 123, 94, 0.25)',
                             }
                       }
                     >
-                      {item.status}
+                      {item.status === 'Reliable' ? 'Looks good' : item.status === 'Borderline' ? 'Needs a look' : 'Has problems'}
                     </span>
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-[11px]" style={{ color: 'var(--mut)' }}>
                     {item.traceId}
                   </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => auraStore.setActiveTab('AuditWorkbench')}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer hover:opacity-80"
-                      style={{ color: 'var(--or)' }}
-                    >
-                      Inspect <ChevronRight className="w-3 h-3" />
-                    </button>
-                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {filtered.length === 0 && (
+            <p className="text-sm p-6 text-center" style={{ color: 'var(--mut)' }}>
+              No reports yet. Check a document and it will appear here.
+            </p>
+          )}
         </div>
       </div>
     </div>

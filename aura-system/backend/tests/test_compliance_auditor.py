@@ -3,6 +3,7 @@ Unit and Integration Tests for AURA Enterprise Compliance Auditor.
 Tests Document Ingestion, Domain Rules, Audit Report Generation, and Audit Certificate Export.
 """
 
+from tests.helpers import auth_headers
 import pytest
 from app.schemas.schemas import (
     DocumentIngestRequest,
@@ -13,7 +14,7 @@ from app.core.compliance_service import compliance_service, INGESTED_DOCUMENTS_S
 from app.main import app
 from fastapi.testclient import TestClient
 
-client = TestClient(app)
+client = TestClient(app, headers=auth_headers("reviewer"))
 
 
 def test_document_ingestion():
@@ -194,7 +195,7 @@ def test_academic_domain_compliance_audit():
 
 def test_ground_truth_management_officer_success():
     """Test that Academic Officer can upload, list, get, delete, and sync ground truth."""
-    headers = {"X-AURA-Role": "officer"}
+    headers = auth_headers("reviewer")
     
     # 1. Officer uploads ground truth policy document
     payload = {
@@ -236,7 +237,7 @@ def test_ground_truth_management_officer_success():
 
 def test_ground_truth_management_student_forbidden():
     """Test that student accounts are strictly forbidden from indexing or deleting ground truth."""
-    headers = {"X-AURA-Role": "user"}
+    headers = auth_headers("user")
 
     # 1. Student attempts to upload ground truth
     files = {
@@ -244,17 +245,17 @@ def test_ground_truth_management_student_forbidden():
     }
     r_upload = client.post("/v1/documents/ground_truth/upload", headers=headers, data={"domain": "academic"}, files=files)
     assert r_upload.status_code == 403
-    assert "Forbidden" in r_upload.json()["detail"]
+    assert "permission" in r_upload.json()["detail"]
 
     # 2. Student attempts to delete ground truth
     r_del = client.delete("/v1/documents/ground_truth/doc_academic_calendar", headers=headers)
     assert r_del.status_code == 403
-    assert "Forbidden" in r_del.json()["detail"]
+    assert "permission" in r_del.json()["detail"]
 
 
 def test_student_verify_upload_no_ground_truth_contamination():
     """Test that student document uploads are audited against ground truth without contaminating the knowledge store."""
-    headers = {"X-AURA-Role": "user"}
+    headers = auth_headers("user")
     
     # Pre-condition: check current ground truth keys
     initial_gt_keys = set(INGESTED_DOCUMENTS_STORE.keys())
@@ -280,13 +281,13 @@ def test_student_verify_upload_no_ground_truth_contamination():
 def test_campus_audit_history_and_metrics():
     """Test audit reports list and aggregated campus metrics endpoints."""
     # 1. List audit reports
-    r_reports = client.get("/v1/audit/reports", headers={"X-AURA-Role": "officer"})
+    r_reports = client.get("/v1/audit/reports", headers=auth_headers("reviewer"))
     assert r_reports.status_code == 200
     data = r_reports.json()
     assert "reports" in data
 
     # 2. Officer gets campus metrics
-    r_metrics = client.get("/v1/audit/metrics", headers={"X-AURA-Role": "officer"})
+    r_metrics = client.get("/v1/audit/metrics", headers=auth_headers("reviewer"))
     assert r_metrics.status_code == 200
     m = r_metrics.json()
     assert "total_audits" in m
@@ -332,7 +333,7 @@ def test_verify_upload_stream_emits_progress_before_final_report():
     sample_text = b"The Fall 2025 add/drop deadline is September 12, 2025."
     res = client.post(
         "/v1/documents/verify_upload/stream",
-        headers={"X-AURA-Role": "user"},
+        headers=auth_headers("user"),
         data={"domain": "academic"},
         files={"file": ("sample_petition.txt", sample_text, "text/plain")},
     )
@@ -394,7 +395,7 @@ def test_verify_upload_stream_emits_claim_update_before_audit_finishes():
     with patch.object(compliance_service, "verify_uploaded_document", side_effect=wrapped_verify):
         res = client.post(
             "/v1/documents/verify_upload/stream",
-            headers={"X-AURA-Role": "user"},
+            headers=auth_headers("user"),
             data={"domain": "academic"},
             files={"file": ("two_claims.txt", sample_text, "text/plain")},
         )

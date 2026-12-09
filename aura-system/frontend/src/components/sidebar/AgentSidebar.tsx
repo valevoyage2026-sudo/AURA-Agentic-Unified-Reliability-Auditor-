@@ -15,18 +15,17 @@ export const AgentSidebar: React.FC = () => {
 
   if (!isLeftSidebarOpen) return null;
 
-  const isOfficer = currentUser?.role === 'officer';
+  const isOfficer = currentUser?.role === 'reviewer';
 
   // Role-gated navigation items: Officers get full administrative tools; Students only get advisory auditing
   const navItems = isOfficer
     ? [
-        { id: 'AuditWorkbench' as const, label: 'Audit Workbench', icon: 'shield' },
-        { id: 'KnowledgeVault' as const, label: 'Knowledge Vault', icon: 'database' },
-        { id: 'Overview' as const, label: 'Campus Telemetry', icon: 'activity' },
-        { id: 'AgentConfig' as const, label: 'Pipeline Config', icon: 'pipeline' },
+        { id: 'AuditWorkbench' as const, label: 'Check a document', icon: 'shield' },
+        { id: 'KnowledgeVault' as const, label: 'Policy Library', icon: 'database' },
+        { id: 'Overview' as const, label: 'Overview', icon: 'activity' },
       ]
     : [
-        { id: 'AuditWorkbench' as const, label: 'Audit Workbench', icon: 'shield' },
+        { id: 'AuditWorkbench' as const, label: 'Check a document', icon: 'shield' },
       ];
 
   const renderNavIcon = (icon: string, isActive: boolean) => {
@@ -55,15 +54,13 @@ export const AgentSidebar: React.FC = () => {
     >
       {/* Top Workspace Navigation Links */}
       <div>
-        <h6
-          className="font-medium text-[11px] tracking-[0.14em] uppercase"
-          style={{
-            color: 'var(--txt)',
-            padding: '22px 30px 14px',
-          }}
-        >
-          {isOfficer ? 'Administrative Workspace' : 'Student Workspace'}
-        </h6>
+        <div className="flex items-center gap-3" style={{ padding: '24px 28px 22px' }}>
+          <img src="/assets/aura/logo.svg" alt="" className="w-11 h-10 shrink-0" />
+          <div>
+            <b className="block text-[26px] font-light tracking-[0.3em] leading-none" style={{ color: 'var(--ink)' }}>AURA</b>
+            <small className="block mt-1.5 text-[10.5px] tracking-wide" style={{ color: 'var(--mut)' }}>Audit · Verify · Trust</small>
+          </div>
+        </div>
 
         <nav className="flex flex-col">
           {navItems.map((item) => {
@@ -77,15 +74,15 @@ export const AgentSidebar: React.FC = () => {
                   isActive ? 'on' : ''
                 }`}
                 style={{
-                  padding: isActive ? '13px 36px 13px 23px' : '13px 36px',
+                  padding: '11px 18px',
                   color: isActive ? 'var(--or)' : 'var(--ink)',
-                  background: isActive ? 'linear-gradient(90deg, #fbe3cf, #fbeee2)' : 'transparent',
+                  background: isActive ? '#d6ebe2' : 'transparent',
                   borderLeft: isActive ? '3px solid var(--or)' : '3px solid transparent',
-                  margin: isActive ? '0 12px 0 10px' : '0',
-                  borderRadius: isActive ? '2px' : '0',
+                  margin: '2px 14px',
+                  borderRadius: '10px',
                 }}
               >
-                <span style={{ color: isActive ? 'var(--or)' : 'var(--ink)' }}>
+                <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--icon-bg)', color: 'var(--or)' }}>
                   {renderNavIcon(item.icon, isActive)}
                 </span>
                 <span>{item.label}</span>
@@ -97,80 +94,20 @@ export const AgentSidebar: React.FC = () => {
 
       {/* Mountain Landscape Artwork from assets/aura/mountains.png */}
       <img
-        src="/assets/aura/mountains.png"
+        src="/assets/aura/mountains-side.jpg"
         alt="Mountain Landscape"
-        className="mount select-none pointer-events-none"
+        className="mount aura-side-art select-none pointer-events-none"
         style={{
           position: 'absolute',
           left: 0,
           width: '100%',
-          bottom: '176px',
+          bottom: '0px',
+          mixBlendMode: 'multiply',
           display: 'block',
           maskImage: 'linear-gradient(#0000, #000 22%)',
           WebkitMaskImage: 'linear-gradient(#0000, #000 22%)',
         }}
       />
-
-      {/* Bottom System Health Console Card (per aura.html measurements) */}
-      <div
-        className="health"
-        style={{
-          position: 'absolute',
-          left: '20px',
-          right: '28px',
-          bottom: '70px',
-          background: 'var(--card)',
-          border: '1px solid var(--line)',
-          borderRadius: '10px',
-          padding: '14px 14px 18px',
-          boxShadow: '0 8px 24px rgba(18, 48, 90, 0.08)',
-          fontSize: '12px',
-        }}
-      >
-        <div className="flex items-center justify-between" style={{ color: 'var(--ink)' }}>
-          <span className="flex items-center gap-[9px] font-semibold">
-            <ShieldCheck className="w-4 h-4" strokeWidth={1.7} style={{ color: 'var(--ink)' }} />
-            <span>System Health</span>
-          </span>
-          <span
-            className="pill text-[12px] font-medium"
-            style={{
-              background: '#e3f3e8',
-              color: 'var(--ok)',
-              borderRadius: '4px',
-              padding: '2px 12px',
-            }}
-          >
-            Healthy
-          </span>
-        </div>
-
-        <small
-          className="block text-[10.5px]"
-          style={{
-            color: 'var(--mut)',
-            margin: '10px 0 12px',
-            fontFamily: 'ui-monospace, "JetBrains Mono", Menlo, monospace',
-          }}
-        >
-          Agents • Infra • Qdrant • Postgres
-        </small>
-
-        {/* 4px Two-Tone Segmented Progress Bar: Orange then Navy */}
-        <div
-          className="bar"
-          style={{
-            height: '4px',
-            background: '#e4dfd6',
-            borderRadius: '3px',
-            overflow: 'hidden',
-            display: 'flex',
-          }}
-        >
-          <i style={{ width: '60%', background: 'var(--or)', display: 'block', height: '100%' }} />
-          <i style={{ width: '40%', background: 'var(--nav)', display: 'block', height: '100%' }} />
-        </div>
-      </div>
     </aside>
   );
 };

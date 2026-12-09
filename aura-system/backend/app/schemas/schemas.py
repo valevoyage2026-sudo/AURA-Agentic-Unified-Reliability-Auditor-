@@ -75,10 +75,8 @@ class EditItem(BaseModel):
 
 
 class AuraState(BaseModel):
-    mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
+    mode: Literal["audit_only"] = "audit_only"
     original_text: str
-    query: Optional[str] = None
-    candidate_text: Optional[str] = None
     claims: List[Claim] = Field(default_factory=list)
     evidence: Dict[str, List[Evidence]] = Field(default_factory=dict)
     verifications: Dict[str, VerificationResult] = Field(default_factory=dict)
@@ -94,7 +92,7 @@ class AuraState(BaseModel):
 
 class VerifyRequest(BaseModel):
     text: str = Field(description="Text or LLM response to be audited")
-    mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
+    mode: Literal["audit_only"] = "audit_only"
 
 
 class VerifyResponse(BaseModel):
@@ -123,13 +121,14 @@ class DocumentIngestResponse(BaseModel):
     source_trust_tier: int
     status: str
     timestamp: str
+    version: Optional[int] = None
 
 
 class AuditReportRequest(BaseModel):
     document_text: str = Field(description="High-stakes report or document content to audit")
     domain: DomainProfile = Field(default="general")
     title: Optional[str] = Field(default="Untitled High-Stakes Audit Report")
-    mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
+    mode: Literal["audit_only"] = "audit_only"
 
 
 class ComplianceAuditReport(BaseModel):
@@ -145,6 +144,9 @@ class ComplianceAuditReport(BaseModel):
     claims_breakdown: List[Dict]
     audit_hash: str
     timestamp: str
+    org_id: str = "default"
+    policy_versions: Dict[str, int] = Field(default_factory=dict)
+    referenced_documents: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AuditExportRequest(BaseModel):
@@ -220,6 +222,10 @@ class CampusMetricsResponse(BaseModel):
     contradictions_intercepted: int
     ground_truth_documents_active: int
     academic_audits_count: int
+    claims_per_audit: float = 0.0
+    abstention_rate: float = 0.0
+    reviews_total: int = 0
+    override_rate: float = 0.0
 
 
 
@@ -227,7 +233,7 @@ class CampusMetricsResponse(BaseModel):
 
 class OrchestratorConfig(BaseModel):
     max_iterations: int = Field(default=2, ge=1, le=10)
-    mode: Literal["generate_and_audit", "audit_only"] = "audit_only"
+    mode: Literal["audit_only"] = "audit_only"
     audit_store_persist: bool = True
 
 
@@ -283,3 +289,14 @@ class PipelineConfig(BaseModel):
     self_repair: SelfRepairConfig = Field(default_factory=SelfRepairConfig)
 
 
+
+
+class ReviewDecisionRequest(BaseModel):
+    decision: Literal["confirm", "override"]
+    new_verdict: Optional[Literal["supported", "contradicted", "insufficient_evidence"]] = None
+    reason: Optional[str] = None
+
+
+class ReviewQueueResponse(BaseModel):
+    total: int
+    items: List[Dict[str, Any]]

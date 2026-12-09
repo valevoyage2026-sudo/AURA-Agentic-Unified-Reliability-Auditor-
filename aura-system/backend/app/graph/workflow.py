@@ -1,7 +1,7 @@
 """
 LangGraph StateGraph Workflow for AURA pipeline.
 Implements:
-- Dual Modes: 'generate_and_audit' (query answering + iterative re-check) vs 'audit_only' (document auditing)
+- Audit-only mode (document auditing); generate-and-audit was removed in v1
 - All Verification Agents: FactVerificationAgent, CitationVerificationAgent, ContradictionAgent
 - Bounded re-check loops, zero-evidence short-circuiting, self-repair, and response generation
 Enforces guardrails from AGENTS.md §1, §4, §5, §6, §8, §9 and Architecture.md §3.1.
@@ -20,7 +20,6 @@ from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
 from app.agents.self_repair import SelfRepairAgent
 from app.agents.response_generator import ResponseGenerator
-from app.agents.generator_agent import DraftGeneratorAgent
 
 try:
     from app.retrieval.hybrid_retriever import HybridRetriever
@@ -39,30 +38,6 @@ def _get_val(state: Any, key: str, default: Any = None) -> Any:
     if isinstance(state, dict):
         return state.get(key, default)
     return getattr(state, key, default)
-
-
-def generate_candidate_node(state: AuraState) -> Dict[str, Any]:
-    """
-    Generate Candidate Node (Architecture.md §3.1).
-    In 'generate_and_audit' mode: generates an initial grounded candidate response
-    for a raw user query before claim decomposition and verification.
-    In 'audit_only' mode: no-op, passes through the input text directly.
-    """
-    if state.mode == "generate_and_audit" and state.candidate_text is None:
-        retriever = HybridRetriever()
-        res = retriever.retrieve(query_text=state.original_text)
-        ev_context = res.get("evidence", [])
-
-        generator = DraftGeneratorAgent()
-        candidate = generator.generate_candidate(query=state.original_text, context=ev_context)
-
-        return {
-            "query": state.original_text,
-            "candidate_text": candidate,
-            "original_text": candidate
-        }
-
-    return {}
 
 
 def plan_node(state: AuraState) -> Dict[str, Any]:
@@ -189,9 +164,6 @@ def response_node(state: AuraState) -> Dict[str, Any]:
         edits=state.edits
     )
 
-    # Attach original user query if mode was generate_and_audit
-    if state.query:
-        response_payload["query"] = state.query
     response_payload["mode"] = state.mode
 
     return {
@@ -207,7 +179,6 @@ def response_node(state: AuraState) -> Dict[str, Any]:
 workflow = StateGraph(AuraState)
 
 # Register Nodes
-workflow.add_node("generate_candidate", generate_candidate_node)
 workflow.add_node("plan", plan_node)
 workflow.add_node("retrieve", retrieve_node)
 workflow.add_node("short_circuit", short_circuit_node)
@@ -216,9 +187,8 @@ workflow.add_node("evaluate", evaluate_node)
 workflow.add_node("repair", repair_node)
 workflow.add_node("response", response_node)
 
-# Linear entry edges: START -> generate_candidate -> plan -> retrieve
-workflow.add_edge(START, "generate_candidate")
-workflow.add_edge("generate_candidate", "plan")
+# Linear entry edges: START -> plan -> retrieve
+workflow.add_edge(START, "plan")
 workflow.add_edge("plan", "retrieve")
 
 # Conditional edge after retrieval: zero-evidence short-circuit vs verification
@@ -277,7 +247,6 @@ def build_aura_graph():
 
 
 NODE_TO_STAGE: Dict[str, str] = {
-    "generate_candidate": "planning",
     "plan": "planning",
     "retrieve": "retrieving",
     "short_circuit": "evaluating",

@@ -1,3 +1,4 @@
+from tests.helpers import auth_headers
 """
 API Integration Tests for AURA Verification & Audit Endpoints (Dev 4).
 """
@@ -8,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers=auth_headers("reviewer"))
 
 
 def test_root_endpoint():

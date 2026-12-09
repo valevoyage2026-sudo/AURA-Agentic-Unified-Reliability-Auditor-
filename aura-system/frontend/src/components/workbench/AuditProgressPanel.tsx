@@ -145,12 +145,12 @@ export const AuditProgressPanel: React.FC<AuditProgressPanelProps> = ({
       className={`rounded-xl border p-4 space-y-3 ${
         isDark
           ? 'bg-navy-900/90 border-navy-800 text-slate-100'
-          : 'bg-white border-[#E8E2D5] text-navy-900 shadow-xs'
+          : 'bg-white border-[#cfe2da] text-navy-900 shadow-xs'
       }`}
     >
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold uppercase tracking-wider">
-          Live Audit Progress
+          Progress
         </span>
         <span
           data-testid="audit-progress-status"
@@ -162,7 +162,7 @@ export const AuditProgressPanel: React.FC<AuditProgressPanelProps> = ({
               : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
           }`}
         >
-          {progress.status.toUpperCase()}
+          {progress.status === 'completed' ? 'Done' : progress.status === 'failed' ? 'Problem' : 'Working'}
         </span>
       </div>
 
@@ -204,9 +204,9 @@ export const AuditProgressPanel: React.FC<AuditProgressPanelProps> = ({
       )}
 
       {progress.claims.length > 0 && (
-        <div className="pt-2 border-t border-[#F0EBE0] dark:border-navy-800 space-y-1.5" data-testid="audit-progress-claims">
+        <div className="pt-2 border-t border-[#dcebe5] dark:border-navy-800 space-y-1.5" data-testid="audit-progress-claims">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Claims ({progress.claims.length})
+            Statements ({progress.claims.length})
           </div>
           {progress.claims.map((claim) => (
             <div key={claim.id} className="flex items-center justify-between text-xs gap-2">

@@ -110,7 +110,7 @@ export type ThemeMode = 'dark' | 'light';
 
 export interface ExecutionAdapter {
   subscribe(onEvent: (event: AgentEvent) => void): () => void;
-  startAudit(query: string, mode: 'generate_and_audit' | 'audit_only'): Promise<void>;
+  startAudit(query: string, mode: 'audit_only'): Promise<void>;
   pauseAudit(): void;
   resumeAudit(): void;
   cancelAudit(): void;

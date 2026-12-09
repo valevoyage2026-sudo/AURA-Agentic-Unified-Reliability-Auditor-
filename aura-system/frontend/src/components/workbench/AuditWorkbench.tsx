@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { apiFetch } from '../../services/apiClient';
 import {
   AuditProgressPanel,
   AuditProgressState,
@@ -293,7 +294,31 @@ export interface AuditReportData {
   claims_breakdown: ClaimItem[];
   audit_hash: string;
   timestamp: string;
+  referenced_documents?: Array<{
+    doc_id: string;
+    title: string;
+    version?: number | null;
+    last_updated?: string | null;
+    url?: string | null;
+    statements_checked: number;
+  }>;
 }
+
+const verdictLabel = (v: string) =>
+  v === 'supported' ? 'Matches policy'
+  : v === 'contradicted' || v === 'invalid' ? 'Conflicts with policy'
+  : 'Not covered by policy';
+
+const nextStep = (v: string) =>
+  v === 'supported' ? 'Nothing. This statement matches your policies.'
+  : v === 'contradicted' || v === 'invalid' ? 'Change this statement so it matches the policy source.'
+  : 'Your policies do not cover this. Ask your reviewer.';
+
+const bucketLabel = (b: string) =>
+  b === 'reliable' ? 'Looks good'
+  : b === 'unreliable' ? 'Has problems'
+  : b === 'borderline' ? 'Needs a look'
+  : 'Cannot confirm';
 
 export const AuditWorkbench: React.FC = () => {
   const theme = useAuraStore((s) => s.theme);
@@ -379,20 +404,7 @@ export const AuditWorkbench: React.FC = () => {
     }
   }, [notification]);
 
-  const safeFetch = async (endpoint: string, options: RequestInit) => {
-    const host = typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : 'localhost';
-    const roleHeader = currentUser?.role || 'user';
-    const headers = {
-      ...(options.headers || {}),
-      'X-AURA-Role': roleHeader,
-    };
-    const reqOptions = { ...options, headers };
-    try {
-      return await fetch(`http://${host}:8000${endpoint}`, reqOptions);
-    } catch {
-      return await fetch(`http://127.0.0.1:8000${endpoint}`, reqOptions);
-    }
-  };
+  const safeFetch = (endpoint: string, options: RequestInit) => apiFetch(endpoint, options);
 
   const handleIngestDocument = async () => {
     if (!docContent.trim()) return;
@@ -430,16 +442,16 @@ export const AuditWorkbench: React.FC = () => {
     const validExtensions = ['.txt', '.md', '.pdf', '.csv'];
     const hasValidExt = validExtensions.some(ext => file.name.toLowerCase().endsWith(ext));
     if (!hasValidExt) {
-      setNotification({ message: 'Unsupported file format. Please upload PDF, Markdown, or Plain Text.', type: 'error' });
+      setNotification({ message: 'This file type is not supported. Please upload a PDF, text, Markdown or CSV file.', type: 'error' });
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setNotification({ message: 'File exceeds 10MB upload limit.', type: 'error' });
+      setNotification({ message: 'This file is too large. The limit is 10 MB.', type: 'error' });
       return;
     }
 
     setLoading(true);
-    setNotification({ message: `Parsing and auditing "${file.name}" against authoritative university policies...`, type: 'info' });
+    setNotification({ message: `Reading "${file.name}" and checking it against your policies...`, type: 'info' });
 
     const formData = new FormData();
     formData.append('file', file);
@@ -490,7 +502,7 @@ export const AuditWorkbench: React.FC = () => {
               reduceAuditProgressEvent(prev ?? createInitialAuditProgressState(), {
                 kind: 'stage_update',
                 stageId: eventName,
-                label: eventName === 'planning' ? 'Planning Claims' : 'Verifying Claims',
+                label: eventName === 'planning' ? 'Reading your document' : 'Checking against your policies',
                 status: payload.status ?? 'active',
                 detail: payload.detail,
               }),
@@ -538,11 +550,11 @@ export const AuditWorkbench: React.FC = () => {
       }
       setRightPaneTab('findings');
       setNotification({
-        message: `Audited "${file.name}": ${data.total_claims} claims evaluated (${(data.overall_score * 100).toFixed(0)}% Reliable). Strictly verified without ground-truth contamination.`,
+        message: `Done. ${data.total_claims} statements checked: ${(data.overall_score * 100).toFixed(0)}% match your policies.`,
         type: 'success',
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error verifying document. Verify backend is running on port 8000.';
+      const msg = err instanceof Error ? err.message : 'We could not check this document. Please try again.';
       setLiveProgress((prev) =>
         prev
           ? reduceAuditProgressEvent(prev, {
@@ -603,11 +615,11 @@ export const AuditWorkbench: React.FC = () => {
       }
       setRightPaneTab('findings');
       setNotification({
-        message: `Audit completed: ${data.total_claims} claims evaluated (${(data.overall_score * 100).toFixed(0)}% Reliable).`,
+        message: `Done. ${data.total_claims} statements checked: ${(data.overall_score * 100).toFixed(0)}% match your policies.`,
         type: 'success',
       });
     } catch {
-      setNotification({ message: 'Connection error. Ensure backend is running on port 8000.', type: 'error' });
+      setNotification({ message: 'We could not reach the server. Please try again in a moment.', type: 'error' });
     } finally {
       setLoading(false);
     }
@@ -637,7 +649,7 @@ export const AuditWorkbench: React.FC = () => {
         a.download = `aura_audit_certificate_${auditReport.trace_id}.pdf`;
         a.click();
         URL.revokeObjectURL(url);
-        setNotification({ message: 'Exported PDF compliance certificate.', type: 'success' });
+        setNotification({ message: 'Report downloaded.', type: 'success' });
         return;
       }
 
@@ -651,9 +663,9 @@ export const AuditWorkbench: React.FC = () => {
       a.download = `AURA_Compliance_Certificate_${auditReport.trace_id}.${format === 'json' ? 'json' : 'md'}`;
       a.click();
       URL.revokeObjectURL(url);
-      setNotification({ message: `Exported ${format.toUpperCase()} compliance certificate.`, type: 'success' });
+      setNotification({ message: 'Report downloaded.', type: 'success' });
     } catch {
-      setNotification({ message: 'Error exporting compliance certificate.', type: 'error' });
+      setNotification({ message: 'We could not download the report. Please try again.', type: 'error' });
     } finally {
       if (format === 'pdf') setExportingPdf(false);
     }
@@ -884,109 +896,12 @@ export const AuditWorkbench: React.FC = () => {
         className="hidden"
       />
 
-      {/* Editorial Page Header with Compliance Kicker (per aura.html) */}
       <div className="relative">
-        <div className="aura-ey font-bold uppercase">
-          {isStudent ? 'Academic Policy Advisory' : 'Compliance'}
-        </div>
-        <h1 className="aura-h1">
-          {isStudent ? 'Advisory & Policy Audit Workbench' : 'Audit Workbench'}
-        </h1>
+        <h1 className="aura-h1">Check a document</h1>
         <div className="aura-lead">
-          {isStudent
-            ? 'Ask registration questions or audit draft petitions against verified university policies.'
-            : 'Verify, validate and ensure compliance with AI agents.'}
-        </div>
-        <div className="aura-tag font-mono hidden md:block select-none">
-          TRUST &nbsp;/&nbsp; TRANSPARENCY &nbsp;/&nbsp; RELIABILITY
+          Add a document and we will check each statement in it against your policies. A person always makes the final decision.
         </div>
       </div>
-
-      {/* Clean Operations Action Bar (per aura.html: .bar2) */}
-      <div className="aura-bar2">
-        <div className="aura-seg">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="Upload CSV, PDF, TXT or MD File"
-          >
-            <FileUp className="w-[18px] h-[18px] text-[var(--or)]" />
-            <span>Upload File</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowLinkInput(!showLinkInput)}
-            title="Ingest Web Link URL"
-          >
-            <LinkIcon className="w-[18px] h-[18px] text-[var(--or)]" />
-            <span>Add Link</span>
-          </button>
-        </div>
-
-        <div className="aura-mode">
-          <span style={{ fontSize: '13px', color: 'var(--txt)' }}>Mode:</span>
-          <div className="m">
-            <button
-              type="button"
-              onClick={() => handleToggleAuditMode('audit_only')}
-              className={auditMode === 'audit_only' ? 'a' : ''}
-              title="Audit existing documents directly in a single pass"
-            >
-              <ShieldCheck className="w-[18px] h-[18px]" />
-              <span>{isStudent ? 'Audit Draft' : 'Audit Only'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleAuditMode('generate_and_audit')}
-              className={auditMode === 'generate_and_audit' ? 'a' : ''}
-              title="Generate grounded answer for a query, then audit and iteratively re-check"
-            >
-              <Sparkles className="w-[18px] h-[18px]" />
-              <span>{isStudent ? 'Ask Advisory AI' : 'Generate & Audit'}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="aura-dom">
-          <span style={{ fontSize: '13px', color: 'var(--txt)' }}>Domain:</span>
-          <div className="aura-sel">
-            <select
-              value={domain}
-              onChange={(e: any) => setDomain(e.target.value)}
-              className="bg-transparent border-none outline-none cursor-pointer w-full text-[14.5px] font-medium"
-              style={{ color: 'var(--ink)' }}
-            >
-              <option value="academic">General Auditor</option>
-              <option value="academic">University Academic Policies</option>
-              <option value="financial">Financial (SEC / Aid)</option>
-              <option value="legal">Legal & Contracts (MSA)</option>
-              <option value="healthcare">Healthcare & Clinical Trial</option>
-              <option value="regulatory">Regulatory & Security Standards</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* URL Ingestion Field (Collapsible) */}
-      {showLinkInput && (
-        <div className="p-3 rounded-md border flex items-center gap-2.5 mb-2 bg-[var(--card)] border-[var(--line)]">
-          <LinkIcon className="w-4 h-4 text-[var(--mut)]" />
-          <input
-            type="url"
-            placeholder="Paste regulatory URL (e.g., https://compliance.internal.corp/policies)..."
-            value={linkUrl}
-            onChange={(e) => setLinkUrl(e.target.value)}
-            className="flex-1 border rounded text-xs p-2 outline-none font-mono bg-[var(--bg)] border-[var(--line)] text-[var(--ink)]"
-          />
-          <button
-            onClick={handleIngestLink}
-            disabled={!linkUrl.trim() || loading}
-            className="px-4 py-2 bg-[var(--or)] hover:opacity-90 text-white rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
-          >
-            Ingest URL
-          </button>
-        </div>
-      )}
 
       {/* Feedback Toast */}
       {notification && (
@@ -1021,47 +936,17 @@ export const AuditWorkbench: React.FC = () => {
         <div className="aura-col">
           {/* Main Document Input Card */}
           <div className="aura-card">
-            {/* Step 1: Select Document Type Header */}
             <div className="aura-hd">
               <div className="aura-num">1</div>
               <div>
-                Select Document Type
-                <small>Choose the type of document you want to audit.</small>
+                Add your document
+                <small>Paste the text, or upload a file.</small>
               </div>
-            </div>
-
-            {/* 5 Minimalist Document-Type Selector Tiles (per aura.html: .types, .ty) */}
-            <div className="aura-types">
-              {(Object.keys(docCategoryConfigs) as DocCategoryKey[]).map((catKey) => {
-                const cat = docCategoryConfigs[catKey];
-                const isSelected = selectedCategoryKey === catKey;
-
-                return (
-                  <button
-                    key={catKey}
-                    type="button"
-                    onClick={() => handleSelectCategory(catKey)}
-                    className={`aura-ty ${isSelected ? 'on' : ''}`}
-                  >
-                    {renderCategoryIcon(cat.iconName, 'w-[18px] h-[18px]')}
-                    <span>{cat.shortLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Auditor Focus Callout Banner (per aura.html: .foc) */}
-            <div className="aura-foc">
-              <b>AUDITOR FOCUS</b>
-              <span className="truncate">{activeCategory.auditorFocus}</span>
-              <em onClick={handleReloadTemplate} title="Reset Template">
-                <RotateCcw className="w-[15px] h-[15px]" /> Reset Template
-              </em>
             </div>
 
             {/* Input Format Switcher (per aura.html: .if, .tabs) */}
             <div className="aura-if">
-              <span>Input Format:</span>
+              <span>Add it by:</span>
               <div className="aura-tabs">
                 <button
                   type="button"
@@ -1075,21 +960,14 @@ export const AuditWorkbench: React.FC = () => {
                   onClick={() => setInputFormat('upload')}
                   className={inputFormat === 'upload' ? 'on' : ''}
                 >
-                  <FileUp className="w-[15px] h-[15px]" /> Upload PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputFormat('url')}
-                  className={inputFormat === 'url' ? 'on' : ''}
-                >
-                  <LinkIcon className="w-[15px] h-[15px]" /> Web URL
+                  <FileUp className="w-[15px] h-[15px]" /> Upload File
                 </button>
               </div>
-              <span className="aura-ch">{docContent.length} chars</span>
+              <span className="aura-ch">{docContent.length} characters</span>
             </div>
 
             {/* Document Title Field */}
-            <label className="aura-label">Audit Document Title</label>
+            <label className="aura-label">Document name</label>
             <input
               type="text"
               value={docTitle}
@@ -1098,50 +976,17 @@ export const AuditWorkbench: React.FC = () => {
             />
 
             {/* Adaptive Input Body Area (per aura.html: .box) */}
-            {inputFormat === 'url' ? (
-              <div className="aura-box">
-                <div className="aura-hd" style={{ fontSize: '14px' }}>
-                  <Globe className="w-6 h-6 text-[var(--or)]" />
-                  <span>Institutional Regulatory Portal Link</span>
-                </div>
-                <div className="aura-row">
-                  <input
-                    type="url"
-                    value={linkUrl || activeCategory.sampleUrl}
-                    onChange={(e) => setLinkUrl(e.target.value)}
-                    placeholder={activeCategory.sampleUrl}
-                    className="aura-in in"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDocContent(activeCategory.sampleAuditText);
-                      setInputFormat('paste');
-                      setNotification({
-                        message: `Fetched & verified URL content from ${activeCategory.sampleUrl}`,
-                        type: 'success',
-                      });
-                    }}
-                    className="aura-btn"
-                  >
-                    <LinkIcon className="w-4 h-4" /> Fetch &amp; Audit URL
-                  </button>
-                </div>
-                <div className="aura-hint">
-                  AURA scrapes campus policy pages, checks revision timestamps, and indexes sections directly into the audit vector space.
-                </div>
-              </div>
-            ) : inputFormat === 'upload' ? (
+            {inputFormat === 'upload' ? (
               <div className="aura-box flex flex-col items-center justify-center p-8 text-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-[var(--card)] text-[var(--or)] flex items-center justify-center border border-[var(--line)]">
                   <FileUp className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-[var(--ink)]">
-                    Upload {activeCategory.label} Document
+                    Upload your document
                   </div>
                   <div className="text-[11px] text-[var(--mut)] mt-0.5 font-mono">
-                    Target: {activeCategory.samplePdfName} (PDF, DOCX, TXT, MD)
+                    PDF, text, Markdown or CSV file
                   </div>
                 </div>
                 <div className="flex items-center gap-2 mt-1">
@@ -1150,7 +995,7 @@ export const AuditWorkbench: React.FC = () => {
                     onClick={() => fileInputRef.current?.click()}
                     className="px-3.5 py-1.5 bg-[var(--or)] text-white rounded font-semibold text-xs cursor-pointer shadow-xs"
                   >
-                    Browse Local File
+                    Choose a file
                   </button>
                   <button
                     type="button"
@@ -1158,13 +1003,13 @@ export const AuditWorkbench: React.FC = () => {
                       setInputFormat('paste');
                       setDocContent(activeCategory.sampleAuditText);
                       setNotification({
-                        message: `Loaded benchmark test cases for ${activeCategory.samplePdfName}.`,
+                        message: 'Example loaded.',
                         type: 'success',
                       });
                     }}
                     className="px-3.5 py-1.5 border border-[var(--line)] bg-[var(--card)] rounded text-xs font-medium text-[var(--ink)] cursor-pointer"
                   >
-                    Load Sample Document
+                    Try an example
                   </button>
                 </div>
               </div>
@@ -1179,11 +1024,7 @@ export const AuditWorkbench: React.FC = () => {
                 rows={6}
                 value={docContent}
                 onChange={(e) => setDocContent(e.target.value)}
-                placeholder={
-                  auditMode === 'generate_and_audit'
-                    ? activeCategory.sampleGeneratePrompt
-                    : 'Paste institutional clauses, course prerequisites, handbook sections, or policy criteria...'
-                }
+                placeholder="Paste the text you want checked."
                 className="aura-in font-mono mt-3 resize-none leading-relaxed"
               />
             )}
@@ -1198,283 +1039,50 @@ export const AuditWorkbench: React.FC = () => {
               >
                 {loading ? (
                   <>
-                    <RefreshCw className="w-4 h-4 animate-spin" /> Verifying Claims...
+                    <RefreshCw className="w-4 h-4 animate-spin" /> Checking...
                   </>
                 ) : (
                   <>
                     <ChevronRight className="w-4 h-4 stroke-[3]" />{' '}
-                    {activeCategory.buttonLabel || 'Run Academic Audit'}
+                    Check my document
                   </>
                 )}
               </button>
 
-              {!isStudent && (
-                <button
-                  type="button"
-                  onClick={handleIngestDocument}
-                  disabled={loading || ingesting || !docContent.trim()}
-                  className="s disabled:opacity-50"
-                >
-                  <UploadCloud className="w-4 h-4 text-[var(--mut)]" />
-                  <span>{ingesting ? 'Indexing...' : 'Index Ground Truth'}</span>
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Bottom Supporting Cards: Recent Audits & System Status Grid (per aura.html) */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: '12px' }}>
-            {/* Card 1: Recent Audits */}
-            <div className="aura-card" style={{ padding: '18px 16px' }}>
-              <div className="aura-sec">
-                <span>
-                  <FileText className="w-[18px] h-[18px]" /> Recent Audits
-                </span>
-                <button type="button" onClick={() => setActiveTab('Overview')}>
-                  View All <ArrowRight className="w-3.5 h-3.5 text-[var(--or)]" />
-                </button>
-              </div>
-
-              <table className="aura-table">
-                <thead>
-                  <tr>
-                    <th>Document</th>
-                    <th>Type</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="truncate max-w-[140px]">Custom Institutional Policy &amp; Regulatory...</td>
-                    <td>Web URL</td>
-                    <td><span className="ok"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Completed</span></td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>2m ago</td>
-                  </tr>
-                  <tr>
-                    <td className="truncate max-w-[140px]">Student Handbook - 2024</td>
-                    <td>PDF</td>
-                    <td><span className="ok"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Completed</span></td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>1d ago</td>
-                  </tr>
-                  <tr>
-                    <td className="truncate max-w-[140px]">Financial Aid Office Policies</td>
-                    <td>Web URL</td>
-                    <td><span className="ok"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Completed</span></td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>2d ago</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Card 2: System Status */}
-            <div className="aura-card" style={{ padding: '18px 16px' }}>
-              <div className="aura-sec">
-                <span>
-                  <Activity className="w-[18px] h-[18px] text-[var(--or)]" /> System Status
-                </span>
-              </div>
-
-              <div className="aura-sr" style={{ marginTop: '12px' }}>
-                <i className="dd" /> Backend API
-                <span className="d"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Online</span>
-                <span className="m">87ms</span>
-              </div>
-              <div className="aura-sr">
-                <i className="dd" /> Vector Database (Qdrant)
-                <span className="d"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Online</span>
-                <span className="m">64ms</span>
-              </div>
-              <div className="aura-sr">
-                <i className="dd" /> PostgreSQL
-                <span className="d"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Online</span>
-                <span className="m">53ms</span>
-              </div>
-              <div className="aura-sr">
-                <i className="dd" /> Redis / Kafka
-                <span className="d"><i className="w-2 h-2 rounded-full bg-[var(--ok)] inline-block" /> Online</span>
-                <span className="m">71ms</span>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* ======================================================== */}
         {/* RIGHT PANE: Operations Console (Lineage, Stepper, Findings) */}
         {/* ======================================================== */}
         <div className="aura-col">
-          {/* Top Lineage & Stepper Card (per aura.html) */}
-          <div className="aura-card">
-            {/* Header with Title and Live Badge */}
-            <div className="aura-hd">
-              <ShieldCheck className="w-[22px] h-[22px]" />
-              <span>Audit Lineage &amp; Findings</span>
-              <div className="ml-auto flex items-center gap-2">
-                {auditReport && (
-                  <div className="aura-tabs" style={{ marginLeft: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => setRightPaneTab('lineage')}
-                      className={rightPaneTab === 'lineage' ? 'on' : ''}
-                      style={{ padding: '4px 10px', fontSize: '11px' }}
-                    >
-                      Lineage
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRightPaneTab('findings')}
-                      className={rightPaneTab === 'findings' ? 'on' : ''}
-                      style={{ padding: '4px 10px', fontSize: '11px' }}
-                    >
-                      Report ({auditReport.claims_breakdown?.length || 0})
-                    </button>
-                  </div>
-                )}
-                <span className="aura-live">
-                  <i className="w-1.5 h-1.5 rounded-full bg-[var(--ok)] inline-block" /> Live
-                </span>
+          {!auditReport && (
+            <div className="aura-card">
+              <div className="aura-hd">
+                <ShieldCheck className="w-[22px] h-[22px]" />
+                <span>Your results</span>
               </div>
+              <img src="/assets/aura/mountains-card.jpg" alt="" className="w-full rounded-xl mt-3" />
+              {loading && liveProgress ? (
+                <AuditProgressPanel progress={liveProgress} isDark={isDark} />
+              ) : loading ? (
+                <p className="text-sm text-[var(--mut)] mt-3">Checking your document. This usually takes a few seconds.</p>
+              ) : (
+                <ol className="text-sm text-[var(--ink)] mt-3 flex flex-col gap-2 list-decimal pl-5">
+                  <li>Add your document on the left.</li>
+                  <li>Press &ldquo;Check my document&rdquo;.</li>
+                  <li>Each statement is marked as matching your policies, conflicting with them, or not covered.</li>
+                </ol>
+              )}
             </div>
-
-            {/* Stepper with 40px circles and 4px ring (per aura.html: .st) */}
-            <div className="aura-st">
-              <div className="c">
-                <i>1</i>
-                Ingest
-                <small>Completed<br />14:32</small>
-              </div>
-              <div className={auditReport ? 'c' : ''}>
-                <i>2</i>
-                Parse
-                <small>{auditReport ? 'Completed' : 'Pending'}</small>
-              </div>
-              <div className={auditReport ? 'c' : ''}>
-                <i>3</i>
-                Analyze
-                <small>{auditReport ? 'Completed' : 'Pending'}</small>
-              </div>
-              <div className={auditReport ? 'c' : ''}>
-                <i>4</i>
-                Verify
-                <small>{auditReport ? 'Completed' : 'Pending'}</small>
-              </div>
-              <div className={auditReport ? 'c' : ''}>
-                <i>5</i>
-                Report
-                <small>{auditReport ? 'Completed' : 'Pending'}</small>
-              </div>
-            </div>
-
-            {/* Current Activity Section (per aura.html: .act, .ev) */}
-            <div className="aura-act">
-              <div className="aura-hd" style={{ fontSize: '13px', marginBottom: '8px' }}>
-                <Settings className="w-5 h-5 text-[var(--mut)]" /> Current Activity
-              </div>
-              <div className="aura-ev o">
-                <Database className="w-5 h-5 text-[var(--ink)]" />
-                <span>Document ingested and indexed</span>
-                <span className="t">14:32</span>
-              </div>
-              <div className="aura-ev o">
-                <FileText className="w-5 h-5 text-[var(--ink)]" />
-                <span>Extracting sections and metadata</span>
-                <span className="t">14:32</span>
-              </div>
-              <div className="aura-ev">
-                <Network className="w-5 h-5 text-[var(--mut)]" />
-                <span>Preparing agent pipeline</span>
-                <span className={`t ${auditReport ? '' : 'p'}`}>{auditReport ? '14:33' : 'Pending'}</span>
-              </div>
-              <div className="aura-ev">
-                <ShieldCheck className="w-5 h-5 text-[var(--mut)]" />
-                <span>Running verification checks</span>
-                <span className={`t ${auditReport ? '' : 'p'}`}>{auditReport ? '14:33' : 'Pending'}</span>
-              </div>
-              <div className="aura-ev">
-                <FileCheck className="w-5 h-5 text-[var(--mut)]" />
-                <span>Generating audit report</span>
-                <span className={`t ${auditReport ? '' : 'p'}`}>{auditReport ? '14:33' : 'Pending'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Active Agents Console Card (per aura.html: .ag, .av) */}
-          <div className="aura-card" style={{ paddingTop: '16px' }}>
-            <div className="aura-sec">
-              <span>
-                <Settings className="w-[22px] h-[22px]" /> Active Agents
-              </span>
-              <button type="button" onClick={() => setActiveTab('AgentConfig')}>
-                View All <ArrowRight className="w-3.5 h-3.5 text-[var(--or)]" />
-              </button>
-            </div>
-
-            <div style={{ marginTop: '10px' }}>
-              <div className="aura-ag">
-                <div className="aura-av" style={{ background: 'linear-gradient(135deg, #2f9a82, #d9a24b)' }}>
-                  <Database className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <b>Retrieval Agent</b>
-                  <small>Semantic search · Qdrant</small>
-                </div>
-                <span className="aura-stt" style={{ ['--c' as any]: '#1f9d55' }}>Running</span>
-                <ChevronRight className="w-4 h-4 text-[var(--mut)]" />
-              </div>
-
-              <div className="aura-ag">
-                <div className="aura-av" style={{ background: 'var(--ink)' }}>
-                  <ShieldCheck className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <b>Verification Agent</b>
-                  <small>Policy check · Evidence validation</small>
-                </div>
-                <span className="aura-stt" style={{ ['--c' as any]: '#f08a2c' }}>Queued</span>
-                <ChevronRight className="w-4 h-4 text-[var(--mut)]" />
-              </div>
-
-              <div className="aura-ag">
-                <div className="aura-av" style={{ background: 'linear-gradient(135deg, #c24e1a, #e08a52)' }}>
-                  <Layers className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <b>Aggregation Agent</b>
-                  <small>Cross-reference · Synthesis</small>
-                </div>
-                <span className="aura-stt" style={{ ['--c' as any]: '#f08a2c' }}>Queued</span>
-                <ChevronRight className="w-4 h-4 text-[var(--mut)]" />
-              </div>
-
-              <div className="aura-ag">
-                <div className="aura-av" style={{ background: '#1d1a1a' }}>
-                  <Sparkles className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <b>Repair Agent</b>
-                  <small>Remediation suggestions</small>
-                </div>
-                <span className="aura-stt" style={{ ['--c' as any]: '#a9afbb' }}>Idle</span>
-                <ChevronRight className="w-4 h-4 text-[var(--mut)]" />
-              </div>
-
-              <div className="aura-ag">
-                <div className="aura-av" style={{ background: 'var(--ink)' }}>
-                  <Activity className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <b>Infrastructure Agent</b>
-                  <small>Monitoring · Cross-cutting</small>
-                </div>
-                <span className="aura-stt" style={{ ['--c' as any]: '#a9afbb' }}>Idle</span>
-              </div>
-            </div>
-          </div>
+          )}
 
           {/* When Audit Report is active and user wants to inspect verified breakdown */}
-          {auditReport && rightPaneTab === 'findings' && (
+          {auditReport && (
             <div className={`p-5 rounded-lg border flex flex-col gap-3 ${
-              isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#E8E2D5] shadow-xs'
+              isDark ? 'bg-navy-900/90 border-navy-800' : 'bg-white border-[#cfe2da] shadow-xs'
             }`}>
               {/* Live Progress Panel (shown only when a stream is connected) */}
               {liveProgress && (
@@ -1482,74 +1090,83 @@ export const AuditWorkbench: React.FC = () => {
               )}
 
               {/* Header with Export */}
-              <div className="flex items-center justify-between pb-2 border-b border-[#F0EBE0] dark:border-navy-800">
+              <div className="flex items-center justify-between pb-2 border-b border-[#dcebe5] dark:border-navy-800">
                 <span className="text-xs font-bold text-navy-900 dark:text-slate-100 uppercase tracking-wider">
-                  Verified Audit Findings
+                  Your results
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => handleExportCertificate('json')}
-                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                    title="Export Signed JSON Certificate"
-                  >
-                    <Download className="w-3 h-3 text-slate-500" /> JSON
-                  </button>
-                  <button
-                    onClick={() => handleExportCertificate('markdown')}
-                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                    title="Export Markdown Certificate"
-                  >
-                    <Download className="w-3 h-3 text-slate-500" /> Markdown
-                  </button>
-                  <button
                     onClick={() => handleExportCertificate('pdf')}
                     disabled={exportingPdf}
-                    className="px-2.5 py-1 text-xs font-semibold border border-[#E8E2D5] dark:border-navy-800 rounded bg-[#FAF8F3] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                    title="Download PDF Certificate with QR Code"
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#cfe2da] dark:border-navy-800 rounded bg-[#ebf4f1] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Download className="w-3 h-3 text-slate-500" /> {exportingPdf ? 'Exporting...' : 'Download PDF'}
+                    <Download className="w-3 h-3 text-slate-500" /> {exportingPdf ? 'Preparing...' : 'Download report'}
+                  </button>
+                  <button
+                    onClick={() => handleExportCertificate('json')}
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#cfe2da] dark:border-navy-800 rounded bg-[#ebf4f1] dark:bg-navy-900 hover:bg-white text-navy-900 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <Download className="w-3 h-3 text-slate-500" /> Data file
                   </button>
                 </div>
               </div>
 
-              {/* Reliability Score Banner */}
               <div className={`p-3 rounded-lg border flex items-center justify-between ${
-                isDark ? 'bg-navy-950 border-navy-800' : 'bg-ivory-50 border-[#E8E2D5]'
+                isDark ? 'bg-navy-950 border-navy-800' : 'bg-ivory-50 border-[#cfe2da]'
               }`}>
                 <div>
-                  <div className="text-[11px] text-slate-500 font-medium">Reliability Score</div>
+                  <div className="text-[11px] text-slate-500 font-medium">Policy match</div>
                   <div className="text-xl font-extrabold flex items-center gap-2 mt-0.5 text-navy-900 dark:text-slate-100">
                     <span>{(auditReport.overall_score * 100).toFixed(0)}%</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase border ${
+                    <span className={`text-[10px] px-2 py-0.5 rounded font-bold border ${
                       auditReport.bucket === 'reliable'
                         ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                         : auditReport.bucket === 'unreliable'
                         ? 'bg-rose-50 text-rose-800 border-rose-200'
                         : 'bg-amber-50 text-amber-800 border-amber-200'
                     }`}>
-                      {auditReport.bucket}
+                      {bucketLabel(auditReport.bucket)}
                     </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {auditReport.reliable_claims_count} of {auditReport.claims_breakdown.length} statements match your policies.
                   </div>
                 </div>
 
-                <div className="text-right text-[11px] font-mono text-slate-500 flex flex-col gap-0.5">
-                  <div className="flex items-center justify-end gap-1">
-                    <span>Trace: {auditReport.trace_id}</span>
-                    <button
-                      onClick={() => handleCopyText(auditReport.trace_id, 'Trace ID')}
-                      className="cursor-pointer hover:text-navy-900"
-                    >
-                      <Copy className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    Hash: {auditReport.audit_hash.substring(0, 10)}...
-                  </div>
+                <div className="text-right text-[11px] text-slate-500 flex items-center gap-1">
+                  <span>Report ID: {auditReport.trace_id.substring(0, 8)}</span>
+                  <button
+                    onClick={() => handleCopyText(auditReport.trace_id, 'Report ID')}
+                    className="cursor-pointer hover:text-navy-900"
+                    title="Copy report ID"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
                 </div>
               </div>
 
+              {/* Policies used, with their latest update date, so the user can re-check them */}
+              <div className="flex flex-col gap-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Policies used</div>
+                {(auditReport.referenced_documents ?? []).length === 0 ? (
+                  <div className="text-xs text-slate-500">None of your policies matched any statement.</div>
+                ) : (
+                  (auditReport.referenced_documents ?? []).map((d) => (
+                    <div key={d.doc_id} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="font-medium text-navy-900 dark:text-slate-100">
+                        {d.url ? <a href={d.url} target="_blank" rel="noreferrer" className="underline">{d.title}</a> : d.title}
+                        {d.version ? <span className="text-slate-500 font-normal"> · version {d.version}</span> : null}
+                      </span>
+                      <span className="text-slate-500 shrink-0">
+                        updated {d.last_updated ? new Date(d.last_updated).toLocaleDateString() : 'date unknown'} · {d.statements_checked} {d.statements_checked === 1 ? 'statement' : 'statements'}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+
               {/* Triage Filter Pills */}
-              <div className="flex items-center gap-1.5 border-b border-[#F0EBE0] dark:border-navy-800 pb-2">
+              <div className="flex items-center gap-1.5 border-b border-[#dcebe5] dark:border-navy-800 pb-2">
                 <button
                   onClick={() => setFilterVerdict('all')}
                   className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
@@ -1568,7 +1185,7 @@ export const AuditWorkbench: React.FC = () => {
                       : 'text-slate-600 hover:text-navy-900 dark:text-slate-400'
                   }`}
                 >
-                  Verified ({auditReport.reliable_claims_count})
+                  Matches policy ({auditReport.reliable_claims_count})
                 </button>
                 <button
                   onClick={() => setFilterVerdict('flagged')}
@@ -1578,7 +1195,7 @@ export const AuditWorkbench: React.FC = () => {
                       : 'text-slate-600 hover:text-navy-900 dark:text-slate-400'
                   }`}
                 >
-                  Flagged ({auditReport.unreliable_claims_count})
+                  Needs attention ({auditReport.unreliable_claims_count})
                 </button>
               </div>
 
@@ -1601,21 +1218,14 @@ export const AuditWorkbench: React.FC = () => {
                             : 'bg-white border-navy-900 ring-1 ring-navy-900'
                           : isDark
                           ? 'bg-navy-950 border-navy-800 hover:border-slate-700'
-                          : 'bg-white border-[#E8E2D5] hover:border-slate-400'
+                          : 'bg-white border-[#cfe2da] hover:border-slate-400'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-navy-900 dark:text-slate-200">
-                            {item.claim_id}
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-mono text-slate-500 bg-[#FAF8F3] dark:bg-navy-900 border border-[#E8E2D5] dark:border-navy-800">
-                            {item.type || 'factual-atomic'}
-                          </span>
-                        </div>
+                        <span className="text-[11px] font-semibold text-slate-500">Statement {idx + 1}</span>
 
                         <div className="flex items-center gap-1.5">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase flex items-center gap-1 border ${
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border ${
                             item.verdict === 'supported'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                               : item.verdict === 'contradicted' || item.verdict === 'invalid'
@@ -1629,7 +1239,7 @@ export const AuditWorkbench: React.FC = () => {
                             ) : (
                               <AlertTriangle className="w-3 h-3 text-amber-600" />
                             )}
-                            {item.verdict} ({(item.confidence * 100).toFixed(0)}%)
+                            {verdictLabel(item.verdict)}
                           </span>
 
                           <button
@@ -1637,8 +1247,9 @@ export const AuditWorkbench: React.FC = () => {
                               e.stopPropagation();
                               setExpandedClaimId(isExpanded ? null : item.claim_id);
                             }}
-                            className="p-1 text-slate-400 hover:text-navy-900 cursor-pointer"
+                            className="px-1.5 py-0.5 text-[11px] text-slate-500 hover:text-navy-900 cursor-pointer flex items-center gap-0.5"
                           >
+                            {isExpanded ? 'Hide policy source' : 'Show policy source'}
                             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
                         </div>
@@ -1649,29 +1260,29 @@ export const AuditWorkbench: React.FC = () => {
                       </p>
 
                       <div className={`p-2 rounded text-[11px] leading-relaxed flex items-start gap-1.5 ${
-                        isDark ? 'bg-navy-950 text-slate-300' : 'bg-ivory-50 text-slate-700 border border-[#E8E2D5]'
+                        isDark ? 'bg-navy-950 text-slate-300' : 'bg-ivory-50 text-slate-700 border border-[#cfe2da]'
                       }`}>
                         <Info className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                         <div>{item.human_explanation || item.rationale}</div>
                       </div>
+                      <p className="text-[11px] font-semibold text-navy-900 dark:text-slate-200">
+                        What to do next: <span className="font-normal">{nextStep(item.verdict)}</span>
+                      </p>
 
                       {/* Expanded Evidence Details */}
                       {isExpanded && item.evidence_details && item.evidence_details.length > 0 && (
-                        <div className="flex flex-col gap-1.5 pt-2 border-t border-[#F0EBE0] dark:border-navy-800">
+                        <div className="flex flex-col gap-1.5 pt-2 border-t border-[#dcebe5] dark:border-navy-800">
                           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                            Verified Sources ({item.evidence_details.length})
+                            Policy source
                           </span>
                           <div className="flex flex-col gap-1.5">
                             {item.evidence_details.map((ev, eIdx) => (
                               <div
                                 key={eIdx}
-                                className="p-2 rounded border border-[#E8E2D5] dark:border-navy-800 bg-[#FAF8F3] dark:bg-navy-950 text-[11px] flex flex-col gap-0.5"
+                                className="p-2 rounded border border-[#cfe2da] dark:border-navy-800 bg-[#ebf4f1] dark:bg-navy-950 text-[11px] flex flex-col gap-0.5"
                               >
                                 <div className="flex items-center justify-between">
                                   <span className="font-bold text-navy-900 dark:text-slate-200">{ev.title}</span>
-                                  <span className="text-[10px] px-1 py-0.2 rounded font-mono text-slate-500 bg-white dark:bg-navy-900 border border-[#E8E2D5]">
-                                    Tier {ev.trust_tier || 1}
-                                  </span>
                                 </div>
                                 <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-normal">
                                   "{ev.snippet}"
@@ -1698,16 +1309,13 @@ export const AuditWorkbench: React.FC = () => {
           }`}>
             <div className="flex items-center justify-between border-b pb-2.5 border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-semibold">{selectedClaimDetail.claim_id}</span>
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                  {selectedClaimDetail.type}
-                </span>
+                <span className="text-sm font-semibold">Statement details</span>
                 <span className={`px-2 py-0.2 rounded text-[10px] font-semibold border ${
                   selectedClaimDetail.verdict === 'supported'
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                     : 'bg-rose-50 text-rose-800 border-rose-200'
                 }`}>
-                  {selectedClaimDetail.verdict}
+                  {verdictLabel(selectedClaimDetail.verdict)}
                 </span>
               </div>
               <button
@@ -1720,7 +1328,7 @@ export const AuditWorkbench: React.FC = () => {
 
             <div className="flex flex-col gap-3 max-h-[65vh] overflow-y-auto pr-1">
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Verbatim Claim Span</span>
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Statement from your document</span>
                 <p className="text-xs p-2.5 border rounded bg-slate-50/70 border-slate-200 dark:bg-slate-900 dark:border-slate-800 mt-1 leading-relaxed">
                   "{selectedClaimDetail.text}"
                 </p>
@@ -1728,17 +1336,17 @@ export const AuditWorkbench: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2 border rounded bg-slate-50/50 border-slate-200 dark:bg-slate-900 dark:border-slate-800">
-                  <div className="text-[10px] text-slate-500">Verdict</div>
-                  <div className="font-semibold capitalize mt-0.5">{selectedClaimDetail.verdict}</div>
+                  <div className="text-[10px] text-slate-500">Result</div>
+                  <div className="font-semibold mt-0.5">{verdictLabel(selectedClaimDetail.verdict)}</div>
                 </div>
                 <div className="p-2 border rounded bg-slate-50/50 border-slate-200 dark:bg-slate-900 dark:border-slate-800">
-                  <div className="text-[10px] text-slate-500">Confidence</div>
+                  <div className="text-[10px] text-slate-500">How sure we are</div>
                   <div className="font-mono font-semibold mt-0.5">{(selectedClaimDetail.confidence * 100).toFixed(0)}%</div>
                 </div>
               </div>
 
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Verification Rationale</span>
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Why</span>
                 <div className="p-2.5 border rounded bg-slate-50/50 border-slate-200 dark:bg-slate-900 dark:border-slate-800 text-xs mt-1 leading-relaxed">
                   {selectedClaimDetail.rationale}
                 </div>
@@ -1747,14 +1355,14 @@ export const AuditWorkbench: React.FC = () => {
               {selectedClaimDetail.evidence_details && selectedClaimDetail.evidence_details.length > 0 && (
                 <div>
                   <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Evidence Sources ({selectedClaimDetail.evidence_details.length})
+                    Policy source
                   </span>
                   <div className="flex flex-col gap-1.5 mt-1">
                     {selectedClaimDetail.evidence_details.map((ev, idx) => (
                       <div key={idx} className="p-2 border rounded text-xs flex flex-col gap-0.5 border-slate-200 dark:border-slate-800">
                         <div className="flex items-center justify-between font-medium">
                           <span>{ev.title}</span>
-                          <span className="text-[10px] text-slate-500 font-mono">Tier {ev.trust_tier}</span>
+                          
                         </div>
                         <p className="text-[11px] text-slate-500 italic mt-0.5">"{ev.snippet}"</p>
                       </div>

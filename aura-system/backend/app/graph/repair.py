@@ -34,10 +34,8 @@ def repair_node(state: AuraState) -> Dict[str, Any]:
 def route_after_repair(state: AuraState) -> str:
     """
     Conditional routing edge after repair.
-    - If iteration < max_iterations, mode is 'generate_and_audit', and edits were made:
-      loops back to 'plan' to re-decompose and verify the refined text.
-    - Otherwise routes to 'response' for terminal generation.
+    v1 is audit-only: repair runs once and the result goes straight to the response.
+    The 'to_recheck' branch stays wired in the graph but is not taken (re-check after
+    repair is an open design decision; see PLAN.md).
     """
-    if state.iteration < state.max_iterations and state.mode == "generate_and_audit" and state.edits:
-        return "to_recheck"
     return "to_response"

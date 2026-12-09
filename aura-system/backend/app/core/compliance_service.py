@@ -38,8 +38,13 @@ from app.agents.fact_agent import FactVerificationAgent
 from app.agents.citation_agent import CitationVerificationAgent
 from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
+from app.agents.skills import content_terms, extract_values, split_segments, MIN_COVERAGE
 from app.db.session import SessionLocal, init_db
-from app.db.models import IngestedDocumentDB, ComplianceAuditReportDB
+import logging
+from app.db.models import IngestedDocumentDB, ComplianceAuditReportDB, DEFAULT_ORG_ID
+from app.db import crud as db_crud
+
+logger = logging.getLogger(__name__)
 from app.retrieval.vector_store import VectorRetriever
 
 # Initialize PostgreSQL tables on startup if database is available
@@ -59,16 +64,27 @@ INGESTED_DOCUMENTS_STORE: Dict[str, Dict[str, Any]] = {}
 CURRENT_PIPELINE_CONFIG = PipelineConfig()
 
 
-def _seed_university_demo_corpus():
-    """Seeds official university pilot documents into knowledge store on startup."""
+def _scoped_doc_id(base_id: str, org_id: str) -> str:
+    """Document ids are unique per organization; the default org keeps the plain id."""
+    return base_id if org_id == DEFAULT_ORG_ID else f"{org_id}__{base_id}"
+
+
+def _org_documents(org_id: str) -> Dict[str, Dict[str, Any]]:
+    """Documents that belong to one organization. Nothing is shared between organizations."""
+    return {k: d for k, d in INGESTED_DOCUMENTS_STORE.items() if d.get("org_id", DEFAULT_ORG_ID) == org_id}
+
+
+def _seed_university_demo_corpus(org_id: str = DEFAULT_ORG_ID):
+    """Seeds the sample (registrar) policies into one organization's knowledge store."""
     from pathlib import Path
     from scripts.ingest_campus_corpus import CAMPUS_DEMO_DOCUMENTS
     for doc in CAMPUS_DEMO_DOCUMENTS:
         doc_hash = hashlib.sha256(f"{doc['title']}:{doc['content'][:80]}".encode('utf-8')).hexdigest()[:12]
-        doc_id = f"doc_{doc['domain']}_{doc_hash}"
+        doc_id = _scoped_doc_id(f"doc_{doc['domain']}_{doc_hash}", org_id)
         raw_chunks = [p.strip() for p in doc["content"].split('\n\n') if p.strip()] or [doc["content"].strip()]
         INGESTED_DOCUMENTS_STORE[doc_id] = {
             "doc_id": doc_id,
+            "org_id": org_id,
             "title": doc["title"],
             "domain": doc["domain"],
             "content": doc["content"],
@@ -87,10 +103,11 @@ def _seed_university_demo_corpus():
                     text = f.read_text(encoding="utf-8", errors="ignore").strip()
                     if text:
                         doc_hash = hashlib.sha256(f"{f.stem}:{text[:80]}".encode('utf-8')).hexdigest()[:12]
-                        doc_id = f"doc_academic_{doc_hash}"
+                        doc_id = _scoped_doc_id(f"doc_academic_{doc_hash}", org_id)
                         raw_chunks = [p.strip() for p in text.split('\n\n') if p.strip()] or [text]
                         INGESTED_DOCUMENTS_STORE[doc_id] = {
                             "doc_id": doc_id,
+                            "org_id": org_id,
                             "title": f.stem.replace('_', ' ').title(),
                             "domain": "academic",
                             "content": text,
@@ -126,16 +143,17 @@ class ComplianceAuditService:
         CURRENT_PIPELINE_CONFIG = config
         return CURRENT_PIPELINE_CONFIG
 
-    def ingest_link(self, request: LinkIngestRequest) -> DocumentIngestResponse:
+    def ingest_link(self, request: LinkIngestRequest, org_id: str = DEFAULT_ORG_ID) -> DocumentIngestResponse:
         """Ingests external URL or regulatory reference link into knowledge repository."""
         doc_hash = hashlib.sha256(request.url.encode('utf-8')).hexdigest()[:12]
-        doc_id = f"link_{request.domain}_{doc_hash}"
+        doc_id = _scoped_doc_id(f"link_{request.domain}_{doc_hash}", org_id)
         title = request.title or f"Web Resource ({request.url})"
         content = f"Reference Link Resource: {request.url}. Registered web source for {request.domain} compliance audit."
         
         timestamp = datetime.now(timezone.utc).isoformat()
         INGESTED_DOCUMENTS_STORE[doc_id] = {
             "doc_id": doc_id,
+            "org_id": org_id,
             "title": title,
             "domain": request.domain,
             "content": content,
@@ -155,12 +173,12 @@ class ComplianceAuditService:
             timestamp=timestamp
         )
 
-    def ingest_document(self, request: DocumentIngestRequest) -> DocumentIngestResponse:
+    def ingest_document(self, request: DocumentIngestRequest, org_id: str = DEFAULT_ORG_ID) -> DocumentIngestResponse:
         """
         Parses and ingests a high-stakes report/document into the AURA knowledge repository.
         """
         doc_hash = hashlib.sha256(f"{request.title}:{request.content[:100]}".encode('utf-8')).hexdigest()[:12]
-        doc_id = f"doc_{request.domain}_{doc_hash}"
+        doc_id = _scoped_doc_id(f"doc_{request.domain}_{doc_hash}", org_id)
         
         # Split into paragraph/clause chunks
         raw_chunks = [p.strip() for p in request.content.split('\n\n') if p.strip()]
@@ -171,6 +189,7 @@ class ComplianceAuditService:
         
         INGESTED_DOCUMENTS_STORE[doc_id] = {
             "doc_id": doc_id,
+            "org_id": org_id,
             "title": request.title,
             "domain": request.domain,
             "content": request.content,
@@ -181,11 +200,13 @@ class ComplianceAuditService:
         }
 
         # 1. Persist to PostgreSQL Database if connected
+        version = None
         if SessionLocal is not None:
             try:
                 db = SessionLocal()
                 db_doc = IngestedDocumentDB(
                     doc_id=doc_id,
+                    org_id=org_id,
                     title=request.title,
                     domain=request.domain,
                     content=request.content,
@@ -196,9 +217,12 @@ class ComplianceAuditService:
                 )
                 db.merge(db_doc)
                 db.commit()
+                version = db_crud.record_policy_version(
+                    db, doc_id=doc_id, title=request.title, content=request.content, org_id=org_id
+                )
                 db.close()
             except Exception as db_err:
-                pass
+                logger.warning(f"Policy persistence failed for {doc_id}: {db_err}")
 
         # 2. Ensure Qdrant vector collection exists
         try:
@@ -213,21 +237,82 @@ class ComplianceAuditService:
             total_chunks=len(raw_chunks),
             source_trust_tier=request.source_trust_tier,
             status="ingested_and_indexed",
-            timestamp=timestamp
+            timestamp=timestamp,
+            version=version,
         )
+
+    def _log_event(self, trace_id: str, org_id: str, event_type: str, payload: Optional[Dict[str, Any]] = None) -> None:
+        """Persists a pipeline transition so a crashed run leaves a recoverable trace."""
+        if SessionLocal is None:
+            return
+        try:
+            db = SessionLocal()
+            try:
+                db_crud.log_trace(db, trace_id, event_type, {**(payload or {}), "org_id": org_id})
+            finally:
+                db.close()
+        except Exception as err:
+            logger.warning(f"Could not log {event_type} for {trace_id}: {err}")
+
+    def _get_report(self, trace_id: str, org_id: str) -> Optional[ComplianceAuditReport]:
+        """A report is visible only to the organization that created it."""
+        report = COMPLIANCE_AUDIT_STORE.get(trace_id)
+        if report is None or report.org_id != org_id:
+            return None
+        return report
+
+    @staticmethod
+    def _referenced_documents(claims_breakdown: List[Dict], org_docs: Dict[str, Dict[str, Any]], versions: Dict[str, int]) -> List[Dict[str, Any]]:
+        """Policies this audit relied on, with their latest update date, so the user can re-check them."""
+        used: Dict[str, Dict[str, Any]] = {}
+        for claim in claims_breakdown:
+            for ev in claim.get("evidence_details", []):
+                doc_id = ev.get("source_id")
+                doc = org_docs.get(doc_id)
+                if not doc:
+                    continue
+                entry = used.setdefault(doc_id, {
+                    "doc_id": doc_id,
+                    "title": doc.get("title", doc_id),
+                    "version": versions.get(doc_id),
+                    "last_updated": doc.get("timestamp"),
+                    "url": (doc.get("metadata") or {}).get("url"),
+                    "statements_checked": 0,
+                })
+                entry["statements_checked"] += 1
+        return sorted(used.values(), key=lambda d: d["statements_checked"], reverse=True)
+
+    def _current_policy_versions(self, org_id: str) -> Dict[str, int]:
+        """Active policy versions for an organization, recorded on every audit."""
+        if SessionLocal is None:
+            return {}
+        try:
+            db = SessionLocal()
+            try:
+                return db_crud.get_policy_versions(db, org_id)
+            finally:
+                db.close()
+        except Exception as err:
+            logger.warning(f"Could not read policy versions: {err}")
+            return {}
 
     def audit_report(
         self,
         request: AuditReportRequest,
         on_claim_verified: Optional[Callable[[Dict], None]] = None,
+        org_id: str = DEFAULT_ORG_ID,
     ) -> ComplianceAuditReport:
         """
         Executes an enterprise compliance audit on a high-stakes document or report.
         """
         trace_id = f"trace_audit_{uuid.uuid4().hex[:12]}"
         
+        self._log_event(trace_id, org_id, "AUDIT_STARTED", {"title": request.title})
+        org_docs = _org_documents(org_id)
+
         # Step 1: Decompose report text into claims
         claims = decompose_claims(request.document_text)
+        self._log_event(trace_id, org_id, "CLAIMS_DECOMPOSED", {"claims": len(claims)})
 
         # Step 2: Build evidence context (using ingested documents matching domain or direct claims)
         fact_agent = FactVerificationAgent()
@@ -242,34 +327,34 @@ class ComplianceAuditService:
         for claim in claims:
             # Match evidence from store
             matched_evidence: List[Evidence] = []
-            for doc_id, doc in INGESTED_DOCUMENTS_STORE.items():
+            claim_terms = content_terms(claim.text)
+            claim_vals = extract_values(claim.text)
+            scored: List[tuple] = []
+            for doc_id, doc in org_docs.items():
                 if doc["domain"] == request.domain or doc["domain"] == "general":
                     for chunk in doc["chunks"]:
-                        # Simple overlap semantic check
-                        words_claim = set(claim.text.lower().split())
-                        words_chunk = set(chunk.lower().split())
-                        overlap = len(words_claim.intersection(words_chunk))
-                        if overlap >= 2:
-                            matched_evidence.append(
-                                Evidence(
-                                    source_id=doc_id,
-                                    text=chunk[:300],
-                                    retrieval_method="vector",
-                                    confidence=min(0.5 + (overlap * 0.1), 0.98),
-                                    source_trust_tier=doc["source_trust_tier"],
-                                    last_verified=datetime.now(timezone.utc).isoformat()
-                                )
-                            )
+                        for seg in split_segments(chunk):
+                            if not claim_terms:
+                                continue
+                            score = len(claim_terms & content_terms(seg)) / len(claim_terms)
+                            if score >= MIN_COVERAGE:
+                                # Rank passages whose identifiers/values match the claim first.
+                                val_bonus = len(claim_vals & extract_values(seg)) / len(claim_vals) if claim_vals else 0.0
+                                scored.append((score + 0.2 * val_bonus, doc_id, seg, doc["source_trust_tier"]))
+            scored.sort(key=lambda t: t[0], reverse=True)
+            for score, doc_id, seg, tier in scored[:3]:
+                score = min(score, 1.0)
+                matched_evidence.append(
+                    Evidence(
+                        source_id=doc_id,
+                        text=seg,
+                        retrieval_method="vector",
+                        confidence=round(min(0.5 + score * 0.48, 0.98), 2),
+                        source_trust_tier=tier,
+                        last_verified=(doc.get("timestamp") or datetime.now(timezone.utc).isoformat())
+                    )
+                )
 
-            # Open-Source Search Tool Fallback: Augment evidence from Wikipedia / DuckDuckGo / ArXiv for general domain only
-            if not matched_evidence and request.domain == "general":
-                try:
-                    from app.agents.tools import multi_source_open_retriever_tool
-                    open_ev = multi_source_open_retriever_tool(claim.text)
-                    matched_evidence.extend(open_ev)
-                except Exception:
-                    pass
-            
             # Run appropriate agent verification
             if claim.type == "citation":
                 v_res = citation_agent.run(claim, matched_evidence)
@@ -289,28 +374,12 @@ class ComplianceAuditService:
             evidence_details = []
             for ev in matched_evidence:
                 source_id = ev.source_id or "unknown"
-                url = None
-                title = source_id
-                if "wikipedia:" in source_id:
-                    wiki_slug = source_id.replace("wikipedia:", "")
-                    title = f"Wikipedia: {wiki_slug.replace('_', ' ')}"
-                    url = f"https://en.wikipedia.org/wiki/{wiki_slug}"
-                elif "arxiv:" in source_id:
-                    arxiv_id = source_id.replace("arxiv:", "")
-                    title = f"ArXiv Academic Paper: {arxiv_id}"
-                    url = f"https://arxiv.org/abs/{arxiv_id}"
-                elif "ddg_web:" in source_id or "ddg_web_ref" in source_id:
-                    title = f"Web Search Result: {source_id}"
-                    url = f"https://duckduckgo.com/?q={urllib.parse.quote(claim.text[:50])}"
-                elif "doc_" in source_id:
-                    stored_doc = INGESTED_DOCUMENTS_STORE.get(source_id)
-                    title = stored_doc.get("title", f"Ground Truth Document ({source_id})") if stored_doc else f"Ground Truth Document ({source_id})"
-                    url = None
-
+                stored_doc = org_docs.get(source_id) or {}
                 evidence_details.append({
                     "source_id": source_id,
-                    "title": title,
-                    "url": url,
+                    "title": stored_doc.get("title", source_id),
+                    "url": (stored_doc.get("metadata") or {}).get("url"),
+                    "last_updated": stored_doc.get("timestamp"),
                     "snippet": ev.text,
                     "confidence": ev.confidence,
                     "trust_tier": ev.source_trust_tier
@@ -326,7 +395,7 @@ class ComplianceAuditService:
             elif v_res.verdict == "weak_attribution":
                 human_exp = f"Why this score ({conf_pct})? Assigned a moderate score of {conf_pct} because {sources_summary} is topically relevant but lacks passage-level proof."
             else:
-                human_exp = f"Why this score (0%)? Assigned an unverified score of 0% because no matching evidence was found in local ground truth stores or open web sources."
+                human_exp = f"Why this score (0%)? Assigned an unverified score of 0% because none of your organization's policies cover this statement."
 
             # Generate suggested repair for unverified or contradicted claims
             suggested_repair = None
@@ -386,12 +455,14 @@ class ComplianceAuditService:
         borderline_cnt = sum(1 for c in claims_breakdown if c["verdict"] in ("weak_attribution", "insufficient_evidence"))
         unreliable_cnt = sum(1 for c in claims_breakdown if c["verdict"] in ("contradicted", "invalid"))
         
+        self._log_event(trace_id, org_id, "EVALUATED", {"score": rel_report.score, "bucket": rel_report.bucket})
         timestamp = datetime.now(timezone.utc).isoformat()
         
         # Cryptographic Audit Certificate Hash
         hash_input = f"{trace_id}:{request.title}:{rel_report.score}:{rel_report.bucket}:{timestamp}"
         audit_hash = hashlib.sha256(hash_input.encode('utf-8')).hexdigest()
         
+        _versions = self._current_policy_versions(org_id)
         report = ComplianceAuditReport(
             trace_id=trace_id,
             document_title=request.title or "Untitled Report",
@@ -404,10 +475,14 @@ class ComplianceAuditService:
             unreliable_claims_count=unreliable_cnt,
             claims_breakdown=claims_breakdown,
             audit_hash=audit_hash,
-            timestamp=timestamp
+            timestamp=timestamp,
+            org_id=org_id,
+            policy_versions=_versions,
+            referenced_documents=self._referenced_documents(claims_breakdown, org_docs, _versions),
         )
         
         COMPLIANCE_AUDIT_STORE[trace_id] = report
+        self._log_event(trace_id, org_id, "COMPLETED", {"total_claims": report.total_claims})
 
         # Persist audit trace report to PostgreSQL database if connected
         if SessionLocal is not None:
@@ -425,35 +500,28 @@ class ComplianceAuditService:
                     unreliable_claims_count=report.unreliable_claims_count,
                     claims_breakdown=report.claims_breakdown,
                     audit_hash=report.audit_hash,
-                    timestamp=report.timestamp
+                    timestamp=report.timestamp,
+                    org_id=report.org_id,
+                    policy_versions=report.policy_versions,
                 )
                 db.merge(db_report)
                 db.commit()
                 db.close()
             except Exception as db_err:
-                pass
+                logger.warning(f"Audit report persistence failed for {report.trace_id}: {db_err}")
 
         return report
 
-    def export_audit_certificate(self, request: AuditExportRequest) -> AuditExportResponse:
+    def export_audit_certificate(self, request: AuditExportRequest, org_id: str = DEFAULT_ORG_ID) -> AuditExportResponse:
         """
         Exports a signed compliance audit certificate in JSON or Markdown format.
         """
-        report = COMPLIANCE_AUDIT_STORE.get(request.trace_id)
+        report = self._get_report(request.trace_id, org_id)
         timestamp = datetime.now(timezone.utc).isoformat()
         
         if not report:
-            # Fallback mock report if trace_id was not cached
-            cert_hash = hashlib.sha256(f"{request.trace_id}:fallback:{timestamp}".encode('utf-8')).hexdigest()
-            content = f"# AURA Enterprise Compliance Audit Certificate\nTrace ID: {request.trace_id}\nStatus: Audit Record Verified\nAudit Hash: {cert_hash}\n"
-            return AuditExportResponse(
-                trace_id=request.trace_id,
-                format=request.format,
-                audit_certificate_hash=cert_hash,
-                certificate_content=content,
-                timestamp=timestamp
-            )
-            
+            raise LookupError(f"No audit report found for {request.trace_id}")
+
         cert_hash = report.audit_hash
         
         if request.format == "markdown":
@@ -500,7 +568,7 @@ class ComplianceAuditService:
             timestamp=timestamp
         )
 
-    def export_audit_certificate_pdf(self, request: AuditExportRequest) -> tuple[bytes, str]:
+    def export_audit_certificate_pdf(self, request: AuditExportRequest, org_id: str = DEFAULT_ORG_ID) -> tuple[bytes, str]:
         """
         Exports a compliance audit certificate as a downloadable PDF with an
         embedded QR code tied to the audit trace_id and SHA-256 audit hash.
@@ -513,25 +581,18 @@ class ComplianceAuditService:
         def _pdf_safe(text: str) -> str:
             return str(text).encode("latin-1", errors="replace").decode("latin-1")
 
-        report = COMPLIANCE_AUDIT_STORE.get(request.trace_id)
+        report = self._get_report(request.trace_id, org_id)
         timestamp = datetime.now(timezone.utc).isoformat()
 
         if not report:
-            cert_hash = hashlib.sha256(f"{request.trace_id}:fallback:{timestamp}".encode("utf-8")).hexdigest()
-            trace_id = request.trace_id
-            title = "AURA Enterprise Compliance Audit Certificate"
-            domain = "GENERAL"
-            score_str = "N/A"
-            bucket_str = "VERIFIED"
-            claims_breakdown: List[Dict] = []
-        else:
-            cert_hash = report.audit_hash
-            trace_id = report.trace_id
-            title = report.document_title or "AURA Enterprise Compliance Audit Certificate"
-            domain = report.domain.upper()
-            score_str = f"{report.overall_score * 100:.1f}%"
-            bucket_str = report.bucket.upper()
-            claims_breakdown = report.claims_breakdown
+            raise LookupError(f"No audit report found for {request.trace_id}")
+        cert_hash = report.audit_hash
+        trace_id = report.trace_id
+        title = report.document_title or "AURA Enterprise Compliance Audit Certificate"
+        domain = report.domain.upper()
+        score_str = f"{report.overall_score * 100:.1f}%"
+        bucket_str = report.bucket.upper()
+        claims_breakdown: List[Dict] = report.claims_breakdown
 
         qr_payload = json.dumps(
             {"trace_id": trace_id, "audit_hash": cert_hash},
@@ -580,10 +641,10 @@ class ComplianceAuditService:
 
         return bytes(pdf.output()), cert_hash
 
-    def list_ground_truth_documents(self, domain: Optional[str] = None) -> DocumentListResponse:
+    def list_ground_truth_documents(self, domain: Optional[str] = None, org_id: str = DEFAULT_ORG_ID) -> DocumentListResponse:
         """Lists active ground truth documents in the knowledge store."""
         items: List[DocumentListItem] = []
-        for doc_id, doc in INGESTED_DOCUMENTS_STORE.items():
+        for doc_id, doc in _org_documents(org_id).items():
             if domain and doc.get("domain") != domain:
                 continue
             items.append(
@@ -600,9 +661,9 @@ class ComplianceAuditService:
             )
         return DocumentListResponse(total=len(items), documents=items)
 
-    def get_ground_truth_document(self, doc_id: str) -> Optional[DocumentListItem]:
+    def get_ground_truth_document(self, doc_id: str, org_id: str = DEFAULT_ORG_ID) -> Optional[DocumentListItem]:
         """Retrieves metadata for a specific ground truth document."""
-        doc = INGESTED_DOCUMENTS_STORE.get(doc_id)
+        doc = _org_documents(org_id).get(doc_id)
         if not doc:
             return None
         return DocumentListItem(
@@ -616,22 +677,25 @@ class ComplianceAuditService:
             metadata=doc.get("metadata", {})
         )
 
-    def delete_ground_truth_document(self, doc_id: str) -> DeleteDocumentResponse:
+    def delete_ground_truth_document(self, doc_id: str, org_id: str = DEFAULT_ORG_ID) -> DeleteDocumentResponse:
         """Deactivates and removes a ground truth document from authoritative retrieval."""
-        if doc_id in INGESTED_DOCUMENTS_STORE:
-            del INGESTED_DOCUMENTS_STORE[doc_id]
+        if doc_id not in _org_documents(org_id):
+            return DeleteDocumentResponse(doc_id=doc_id, status="NOT_FOUND", message=f"Policy '{doc_id}' was not found.")
+        del INGESTED_DOCUMENTS_STORE[doc_id]
         
         # Also delete from Postgres if connected
         if SessionLocal is not None:
             try:
                 db = SessionLocal()
-                db_doc = db.query(IngestedDocumentDB).filter(IngestedDocumentDB.doc_id == doc_id).first()
+                db_doc = db.query(IngestedDocumentDB).filter(IngestedDocumentDB.doc_id == doc_id, IngestedDocumentDB.org_id == org_id).first()
                 if db_doc:
+                    org = db_doc.org_id
                     db.delete(db_doc)
                     db.commit()
+                    db_crud.deactivate_policy(db, doc_id, org)
                 db.close()
-            except Exception:
-                pass
+            except Exception as db_err:
+                logger.warning(f"Policy removal persistence failed for {doc_id}: {db_err}")
 
         return DeleteDocumentResponse(
             doc_id=doc_id,
@@ -639,16 +703,17 @@ class ComplianceAuditService:
             message=f"Ground truth policy '{doc_id}' successfully removed from active retrieval."
         )
 
-    def sync_ground_truth_documents(self) -> SyncCampusDocsResponse:
+    def sync_ground_truth_documents(self, org_id: str = DEFAULT_ORG_ID) -> SyncCampusDocsResponse:
         """Idempotently synchronizes ground truth policies from the starter corpus and campus_docs."""
         try:
-            _seed_university_demo_corpus()
+            _seed_university_demo_corpus(org_id)
         except Exception:
             pass
-        active_titles = [doc.get("title", k) for k, doc in INGESTED_DOCUMENTS_STORE.items()]
+        mine = _org_documents(org_id)
+        active_titles = [doc.get("title", k) for k, doc in mine.items()]
         return SyncCampusDocsResponse(
             status="SYNCED",
-            synced_count=len(INGESTED_DOCUMENTS_STORE),
+            synced_count=len(mine),
             documents=active_titles
         )
 
@@ -658,6 +723,7 @@ class ComplianceAuditService:
         filename: str,
         domain: DomainProfile = "academic",
         on_claim_verified: Optional[Callable[[Dict], None]] = None,
+        org_id: str = DEFAULT_ORG_ID,
     ) -> ComplianceAuditReport:
         """
         Parses a document submitted for verification and audits its claims against authoritative ground truth.
@@ -691,13 +757,13 @@ class ComplianceAuditService:
             title=f"Verification: {filename}",
             mode="audit_only"
         )
-        return self.audit_report(audit_req, on_claim_verified=on_claim_verified)
+        return self.audit_report(audit_req, on_claim_verified=on_claim_verified, org_id=org_id)
 
-    def list_audit_reports(self, domain: Optional[str] = None) -> AuditReportsListResponse:
+    def list_audit_reports(self, domain: Optional[str] = None, org_id: str = DEFAULT_ORG_ID) -> AuditReportsListResponse:
         """Lists executed audit reports within the caller's authorized scope."""
         items: List[AuditReportListItem] = []
         for trace_id, report in COMPLIANCE_AUDIT_STORE.items():
-            if domain and report.domain != domain:
+            if report.org_id != org_id or (domain and report.domain != domain):
                 continue
             items.append(
                 AuditReportListItem(
@@ -715,31 +781,102 @@ class ComplianceAuditService:
             )
         return AuditReportsListResponse(total=len(items), reports=items)
 
-    def get_campus_metrics(self) -> CampusMetricsResponse:
-        """Calculates aggregated compliance telemetry for the Officer dashboard."""
-        reports = list(COMPLIANCE_AUDIT_STORE.values())
+    def get_campus_metrics(self, org_id: str = DEFAULT_ORG_ID) -> CampusMetricsResponse:
+        """Real usage numbers for one organization. Nothing is invented when there is no data yet."""
+        reports = [r for r in COMPLIANCE_AUDIT_STORE.values() if r.org_id == org_id]
         total_audits = len(reports)
-        if total_audits > 0:
-            overall_rate = sum(r.overall_score for r in reports) / total_audits
-            total_claims = sum(r.total_claims for r in reports)
-            contradictions = sum(r.unreliable_claims_count for r in reports)
-            academic_audits = sum(1 for r in reports if r.domain == "academic")
-        else:
-            # Baseline pilot metrics
-            overall_rate = 0.948
-            total_claims = 48
-            contradictions = 3
-            academic_audits = 12
+        total_claims = sum(r.total_claims for r in reports)
+        overall_rate = (sum(r.overall_score for r in reports) / total_audits) if total_audits else 0.0
+        contradictions = sum(r.unreliable_claims_count for r in reports)
+        abstained = sum(
+            1 for r in reports for c in r.claims_breakdown if c.get("verdict") == "insufficient_evidence"
+        )
+
+        decisions = []
+        if SessionLocal is not None:
+            try:
+                db = SessionLocal()
+                try:
+                    decisions = db_crud.list_review_decisions(db, org_id)
+                finally:
+                    db.close()
+            except Exception as err:
+                logger.warning(f"Could not read review decisions: {err}")
+        overrides = sum(1 for d in decisions if d.decision == "override")
 
         return CampusMetricsResponse(
-            total_audits=total_audits if total_audits > 0 else 18,
+            total_audits=total_audits,
             overall_reliability_rate=round(overall_rate, 3),
             total_claims_analyzed=total_claims,
             contradictions_intercepted=contradictions,
-            ground_truth_documents_active=len(INGESTED_DOCUMENTS_STORE),
-            academic_audits_count=academic_audits
+            ground_truth_documents_active=len(_org_documents(org_id)),
+            academic_audits_count=sum(1 for r in reports if r.domain == "academic"),
+            claims_per_audit=round(total_claims / total_audits, 1) if total_audits else 0.0,
+            abstention_rate=round(abstained / total_claims, 3) if total_claims else 0.0,
+            reviews_total=len(decisions),
+            override_rate=round(overrides / len(decisions), 3) if decisions else 0.0,
         )
+
+    # --- Reviewer queue -----------------------------------------------------------
+
+    FLAGGED_VERDICTS = ("contradicted", "invalid", "insufficient_evidence", "weak_attribution")
+
+    def list_review_queue(self, org_id: str) -> List[Dict[str, Any]]:
+        """Flagged statements in this organization's reports that no reviewer has decided yet."""
+        decided = set()
+        if SessionLocal is not None:
+            try:
+                db = SessionLocal()
+                try:
+                    decided = {(d.trace_id, d.claim_id) for d in db_crud.list_review_decisions(db, org_id)}
+                finally:
+                    db.close()
+            except Exception as err:
+                logger.warning(f"Could not read review decisions: {err}")
+        queue: List[Dict[str, Any]] = []
+        for report in COMPLIANCE_AUDIT_STORE.values():
+            if report.org_id != org_id:
+                continue
+            for claim in report.claims_breakdown:
+                cid = claim.get("claim_id")
+                if claim.get("verdict") in self.FLAGGED_VERDICTS and (report.trace_id, cid) not in decided:
+                    queue.append({
+                        "trace_id": report.trace_id,
+                        "document_title": report.document_title,
+                        "claim_id": cid,
+                        "text": claim.get("text", ""),
+                        "verdict": claim.get("verdict"),
+                        "explanation": claim.get("human_explanation") or claim.get("rationale", ""),
+                        "evidence_details": claim.get("evidence_details", []),
+                        "timestamp": report.timestamp,
+                    })
+        return queue
+
+    def record_review(
+        self, org_id: str, reviewer: str, trace_id: str, claim_id: str,
+        decision: str, reason: Optional[str] = None, new_verdict: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Logs a reviewer decision on one statement of one of this organization's reports."""
+        report = self._get_report(trace_id, org_id)
+        claim = next((c for c in (report.claims_breakdown if report else []) if c.get("claim_id") == claim_id), None)
+        if claim is None:
+            raise LookupError("statement not found")
+        if SessionLocal is None:
+            raise RuntimeError("audit store unavailable")
+        db = SessionLocal()
+        try:
+            rec = db_crud.save_review_decision(
+                db, trace_id=trace_id, claim_id=claim_id, reviewer=reviewer,
+                original_verdict=str(claim.get("verdict")), decision=decision,
+                reason=reason, new_verdict=new_verdict, org_id=org_id,
+            )
+            return {
+                "trace_id": trace_id, "claim_id": claim_id, "decision": rec.decision,
+                "new_verdict": rec.new_verdict, "reason": rec.reason,
+                "reviewer": rec.reviewer, "created_at": rec.created_at.isoformat(),
+            }
+        finally:
+            db.close()
 
 
 compliance_service = ComplianceAuditService()
-

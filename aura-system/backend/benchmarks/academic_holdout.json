@@ -1,0 +1,107 @@
+{
+  "domain": "academic",
+  "version": 1,
+  "note": "holdout: written after tuning, not used to design heuristics",
+  "cases": [
+    {
+      "id": "h-01",
+      "claim": "Students must drop a Fall 2025 course by September 12, 2025 for it to leave no transcript record.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-02",
+      "claim": "Fall 2025 final exams are held December 8 through December 13, 2025.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-03",
+      "claim": "The spring semester 2026 add/drop deadline is January 26, 2026.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-04",
+      "claim": "Spring break 2026 starts March 9.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-05",
+      "claim": "Degree conferral for Fall 2025 occurs on December 20, 2025.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-06",
+      "claim": "CS 480 is worth 3 credits.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-07",
+      "claim": "Computer Science majors need a major GPA of at least 2.50.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-08",
+      "claim": "The Dean's scholarship pays up to $8,000 each year.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-09",
+      "claim": "Presidential Honors scholars must enroll in at least 12 credit hours per semester.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-10",
+      "claim": "The maximum timeframe for federal aid is 150% of the credits required for the degree.",
+      "expected": "supported"
+    },
+    {
+      "id": "h-11",
+      "claim": "Fall 2025 classes begin on September 2, 2025.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-12",
+      "claim": "Spring break 2026 starts April 6.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-13",
+      "claim": "Degree conferral for Fall 2025 occurs on January 5, 2026.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-14",
+      "claim": "CS 480 is worth 5 credits.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-15",
+      "claim": "Computer Science majors need a major GPA of at least 3.00.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-16",
+      "claim": "The Dean's scholarship pays up to $12,000 each year.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-17",
+      "claim": "The minimum cumulative GPA for federal aid is 2.50.",
+      "expected": "contradicted"
+    },
+    {
+      "id": "h-18",
+      "claim": "The campus shuttle runs every 15 minutes.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "h-19",
+      "claim": "CS 450 covers distributed systems.",
+      "expected": "insufficient_evidence"
+    },
+    {
+      "id": "h-20",
+      "claim": "Students can defer the Presidential scholarship for one year.",
+      "expected": "insufficient_evidence"
+    }
+  ]
+}
