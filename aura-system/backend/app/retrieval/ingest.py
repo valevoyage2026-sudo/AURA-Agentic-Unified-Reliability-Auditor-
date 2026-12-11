@@ -18,7 +18,6 @@ from typing import Any, Dict, List, Optional, Union
 
 from qdrant_client.models import PointStruct
 
-from app.retrieval.knowledge_graph import GraphRetriever
 from app.retrieval.vector_store import VectorRetriever
 
 logging.basicConfig(level=logging.INFO)
@@ -284,6 +283,7 @@ def _deterministic_placeholder_vector(text: str, vector_size: int = 384) -> List
 
 def ingest_document_file(
     file_path: Union[str, Path],
+    org_id: str,
     vector_retriever: Optional[VectorRetriever] = None,
     source_id: Optional[str] = None,
     source_trust_tier: int = 1,
@@ -293,6 +293,8 @@ def ingest_document_file(
     Extract a document (PDF/image/CSV/Markdown) and prepare/upsert Qdrant passages
     with ingestion-time source_trust_tier and last_verified metadata.
     """
+    if not org_id:
+        raise ValueError("org_id is required: every indexed passage belongs to one organization")
     extracted = extract_document_multimodal(
         file_path=file_path,
         source_id=source_id,
@@ -312,7 +314,7 @@ def ingest_document_file(
         points = []
         for idx, chunk in enumerate(passages):
             point_id = int(
-                hashlib.sha256(f"{extracted.source_id}:{idx}".encode("utf-8")).hexdigest()[:12],
+                hashlib.sha256(f"{org_id}:{extracted.source_id}:{idx}".encode("utf-8")).hexdigest()[:12],
                 16,
             )
             points.append(
@@ -320,6 +322,7 @@ def ingest_document_file(
                     id=point_id,
                     vector=_deterministic_placeholder_vector(chunk, vector_size=384),
                     payload={
+                        "org_id": org_id,
                         "source_id": extracted.source_id,
                         "text": chunk,
                         "source_trust_tier": source_trust_tier,
@@ -348,100 +351,3 @@ def ingest_document_file(
         "last_verified": now_iso,
         "warnings": extracted.warnings,
     }
-
-
-SAMPLE_PASSAGES = [
-    {
-        "id": 1,
-        "vector": [0.1] * 384,
-        "source_id": "doc_sec_10k_2024",
-        "text": "AURA is an Agentic Unified Reliability Auditor designed to verify LLM response accuracy.",
-        "source_trust_tier": 1,
-        "last_verified": datetime.now(timezone.utc).isoformat(),
-    },
-    {
-        "id": 2,
-        "vector": [0.2] * 384,
-        "source_id": "doc_wiki_aura",
-        "text": "The AURA architecture uses a 4-layer verification pipeline including LangGraph and Neo4j.",
-        "source_trust_tier": 2,
-        "last_verified": datetime.now(timezone.utc).isoformat(),
-    },
-    {
-        "id": 3,
-        "vector": [0.3] * 384,
-        "source_id": "unvetted_blog_post",
-        "text": "AURA was invented in 1990 by ancient computer scientists.",
-        "source_trust_tier": 3,
-        "last_verified": datetime.now(timezone.utc).isoformat(),
-    },
-]
-
-
-def ingest_qdrant(vector_retriever: VectorRetriever):
-    if not vector_retriever.ensure_collection(vector_size=384):
-        logger.warning("Skipping Qdrant ingestion: store unavailable")
-        return
-
-    points = [
-        PointStruct(
-            id=item["id"],
-            vector=item["vector"],
-            payload={
-                "source_id": item["source_id"],
-                "text": item["text"],
-                "source_trust_tier": item["source_trust_tier"],
-                "last_verified": item["last_verified"],
-            },
-        )
-        for item in SAMPLE_PASSAGES
-    ]
-
-    try:
-        vector_retriever.client.upsert(
-            collection_name=vector_retriever.collection_name,
-            points=points,
-        )
-        logger.info(f"Successfully ingested {len(points)} points into Qdrant collection: {vector_retriever.collection_name}")
-    except Exception as e:
-        logger.error(f"Failed to upsert points into Qdrant: {e}")
-
-
-def ingest_graph(graph_retriever: GraphRetriever):
-    """Populates structured graph retriever with sample entity relations."""
-    try:
-        graph_retriever.add_relation(
-            subject="AURA",
-            relation="USES",
-            obj="LangGraph",
-            confidence=0.95,
-            source_trust_tier=1,
-            source_id="graph_spec_01"
-        )
-        graph_retriever.add_relation(
-            subject="AURA",
-            relation="EXPOSES",
-            obj="FastAPI",
-            confidence=0.98,
-            source_trust_tier=1,
-            source_id="graph_spec_02"
-        )
-        logger.info("Successfully ingested sample entity graph relations")
-    except Exception as e:
-        logger.error(f"Failed to ingest entity relations: {e}")
-
-
-def main():
-    logger.info("Starting Dev 2 Knowledge & Retrieval ingestion pipeline...")
-    vec_retriever = VectorRetriever()
-    graph_retriever = GraphRetriever()
-
-    ingest_qdrant(vec_retriever)
-    ingest_graph(graph_retriever)
-    graph_retriever.close()
-    logger.info("Ingestion complete.")
-
-
-
-if __name__ == "__main__":
-    main()

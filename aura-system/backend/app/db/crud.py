@@ -91,6 +91,7 @@ def save_verification_audit(
 
     audit_rec = VerificationAudit(
         trace_id=state.trace_id,
+        org_id=state.org_id or DEFAULT_ORG_ID,
         original_text=state.original_text,
         reliability_score=score,
         reliability_bucket=bucket,
@@ -108,12 +109,23 @@ def save_verification_audit(
     return audit_rec
 
 
-def get_audit_by_trace_id(db: Session, trace_id: str) -> Dict[str, Any]:
+def get_audit_by_trace_id(db: Session, trace_id: str, org_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Retrieves complete trace audit logs and audit record by trace_id.
+    When org_id is given the trace is returned only if that organization owns it (fail closed:
+    a trace with no recorded owner is not returned).
     """
     logs = db.query(AuditLog).filter(AuditLog.trace_id == trace_id).order_by(AuditLog.id.asc()).all()
     audit_rec = db.query(VerificationAudit).filter(VerificationAudit.trace_id == trace_id).first()
+    if org_id is not None:
+        owned = (audit_rec is not None and audit_rec.org_id == org_id) or any(
+            (log.payload or {}).get("org_id") == org_id for log in logs
+        )
+        foreign = (audit_rec is not None and audit_rec.org_id != org_id) or any(
+            (log.payload or {}).get("org_id") not in (None, org_id) for log in logs
+        )
+        if not owned or foreign:
+            logs, audit_rec = [], None
 
     return {
         "trace_id": trace_id,

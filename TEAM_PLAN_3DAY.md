@@ -216,6 +216,9 @@ If a handoff slips by more than half a day, the receiving dev works against a mo
 - [ ] Add the CI gate; fix over-abstention.
 - [ ] Run interviews and write the one-page summary.
 
+### Later (not started)
+- [ ] Let a user ask follow-up questions about an audit result (answers only from the org's policies and that report, with cited passages; says so when not covered).
+
 ### Housekeeping
 - [ ] Update the README, `SECURITY_RULES.md`, DESIGN and `CODING_STANDARDS` to the new wording.
 - [ ] Confirm `test_retrieval.py` and `test_retrieval_algorithms.py` still pass.

@@ -29,6 +29,21 @@ class Settings(BaseSettings):
     # Pipeline Scoping
     MAX_ITERATIONS: int = 2
 
+    # Uploads
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    UPLOAD_BATCH_WINDOW_SECONDS: float = 3.0   # quiet period to wait for more files before ingesting a batch
+    UPLOAD_BATCH_MAX_WAIT_SECONDS: float = 15.0  # a batch is ingested at the latest after this long
+    UPLOAD_BATCH_MAX_FILES: int = 50
+
+    # Rate limits (requests per window). Per IP before sign-in, per user after.
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_LOGIN_PER_MINUTE: int = 10       # per IP
+    RATE_LIMIT_REGISTER_PER_HOUR: int = 5       # per IP
+    RATE_LIMIT_VERIFY_PER_MINUTE: int = 30      # per user: /v1/verify, /v1/verify/stream, document verification
+    RATE_LIMIT_UPLOAD_PER_MINUTE: int = 60      # per user: policy uploads
+    RATE_LIMIT_ADMIN_PER_HOUR: int = 30         # per user: adding members
+    TRUST_PROXY_HEADERS: bool = False           # read X-Forwarded-For only when behind a proxy you control
+
     # Authentication
     AUTH_SECRET: str = ""  # required when ENVIRONMENT=production
     AUTH_TOKEN_TTL_MINUTES: int = 480

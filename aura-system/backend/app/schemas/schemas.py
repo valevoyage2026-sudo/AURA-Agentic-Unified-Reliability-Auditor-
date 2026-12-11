@@ -76,6 +76,7 @@ class EditItem(BaseModel):
 
 class AuraState(BaseModel):
     mode: Literal["audit_only"] = "audit_only"
+    org_id: str = ""  # tenant; empty means retrieval returns nothing
     original_text: str
     claims: List[Claim] = Field(default_factory=list)
     evidence: Dict[str, List[Evidence]] = Field(default_factory=dict)

@@ -13,6 +13,7 @@ from app.core.auth import (
     AuthenticatedUser, create_access_token, get_current_user, hash_password, require_reviewer, verify_password,
 )
 from app.core.config import settings
+from app.core.rate_limit import login_limit, register_limit, admin_limit
 from app.db import crud
 from app.db.session import get_db
 
@@ -75,7 +76,7 @@ def _throttled(email: str) -> bool:
     return len(recent) >= _MAX_FAILURES
 
 
-@router.post("/login", response_model=SessionResponse)
+@router.post("/login", response_model=SessionResponse, dependencies=[Depends(login_limit)])
 def login(req: LoginRequest, db: Session = Depends(get_db)):
     email = req.email.strip().lower()
     if _throttled(email):
@@ -135,7 +136,7 @@ def _slug(name: str) -> str:
     return base if len(base) >= 2 else f"{base}-org"
 
 
-@router.post("/register-org", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register-org", response_model=SessionResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(register_limit)])
 def register_org(req: RegisterOrgRequest, db: Session = Depends(get_db)):
     """Creates a new organization and its first reviewer account, then signs that reviewer in."""
     _check_password(req.password)
@@ -152,7 +153,7 @@ def register_org(req: RegisterOrgRequest, db: Session = Depends(get_db)):
     return _session(db, user)
 
 
-@router.post("/members", status_code=status.HTTP_201_CREATED)
+@router.post("/members", status_code=status.HTTP_201_CREATED, dependencies=[Depends(admin_limit)])
 def add_member(req: AddMemberRequest, admin: AuthenticatedUser = Depends(require_reviewer), db: Session = Depends(get_db)):
     """Reviewer only: adds a user or reviewer to the reviewer's own organization."""
     _check_password(req.password)

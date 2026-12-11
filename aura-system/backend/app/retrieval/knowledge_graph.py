@@ -15,76 +15,6 @@ DEFAULT_EDGE_TTL_DAYS = 180
 DEFAULT_STALE_CONFIDENCE_FACTOR = 0.5
 SEASONAL_RELATIONS = frozenset({"ADD_DROP_DEADLINE", "WITHDRAWAL_DEADLINE"})
 
-
-# Default domain knowledge relations (in-memory structured graph)
-DEFAULT_RELATIONS = [
-    {
-        "subject": "CS 101",
-        "relation": "PREREQUISITE_FOR",
-        "object": "CS 201",
-        "confidence": 0.98,
-        "source_trust_tier": 1,
-        "source_id": "catalog_cs_prereq_graph",
-    },
-    {
-        "subject": "MATH 115",
-        "relation": "COREQUISITE_FOR",
-        "object": "CS 101",
-        "confidence": 0.95,
-        "source_trust_tier": 1,
-        "source_id": "catalog_math_coreq_graph",
-    },
-    {
-        "subject": "CS 201",
-        "relation": "PREREQUISITE_FOR",
-        "object": "CS 301",
-        "confidence": 0.98,
-        "source_trust_tier": 1,
-        "source_id": "catalog_cs301_prereq_graph",
-    },
-    {
-        "subject": "CS 301",
-        "relation": "PREREQUISITE_FOR",
-        "object": "CS 480",
-        "confidence": 0.95,
-        "source_trust_tier": 1,
-        "source_id": "catalog_cs480_prereq_graph",
-    },
-    {
-        "subject": "Fall 2025",
-        "relation": "ADD_DROP_DEADLINE",
-        "object": "September 12, 2025",
-        "confidence": 0.99,
-        "source_trust_tier": 1,
-        "source_id": "calendar_fall2025_adddrop_graph",
-    },
-    {
-        "subject": "Fall 2025",
-        "relation": "WITHDRAWAL_DEADLINE",
-        "object": "October 31, 2025",
-        "confidence": 0.99,
-        "source_trust_tier": 1,
-        "source_id": "calendar_fall2025_withdraw_graph",
-    },
-    {
-        "subject": "Presidential Merit Scholarship",
-        "relation": "MINIMUM_GPA_REQUIREMENT",
-        "object": "3.25",
-        "confidence": 0.98,
-        "source_trust_tier": 1,
-        "source_id": "finaid_presidential_scholarship_graph",
-    },
-    {
-        "subject": "Dean's Scholarship",
-        "relation": "MINIMUM_GPA_REQUIREMENT",
-        "object": "3.00",
-        "confidence": 0.98,
-        "source_trust_tier": 1,
-        "source_id": "finaid_deans_scholarship_graph",
-    },
-]
-
-
 def _parse_iso_utc(timestamp: Optional[str]) -> Optional[datetime]:
     """Parse an ISO-8601 timestamp string into a UTC-aware datetime."""
     if not timestamp:
@@ -111,13 +41,14 @@ class GraphRetriever:
         exclude_expired_seasonal: bool = True,
         **kwargs,
     ):
-        self._relations: List[Dict[str, Any]] = list(DEFAULT_RELATIONS)
+        self._relations: List[Dict[str, Any]] = []  # every edge carries the org_id that owns it
         self.edge_ttl_days = edge_ttl_days
         self.stale_confidence_factor = stale_confidence_factor
         self.exclude_expired_seasonal = exclude_expired_seasonal
 
     def add_relation(
         self,
+        org_id: str,
         subject: str,
         relation: str,
         obj: str,
@@ -128,8 +59,11 @@ class GraphRetriever:
         valid_until: Optional[str] = None,
         is_seasonal: Optional[bool] = None,
     ):
-        """Adds a structured triple to the in-memory graph."""
+        """Adds a structured triple owned by one organization to the in-memory graph."""
+        if not org_id:
+            raise ValueError("org_id is required to add a relation")
         edge: Dict[str, Any] = {
+            "org_id": org_id,
             "subject": subject,
             "relation": relation,
             "object": obj,
@@ -216,6 +150,7 @@ class GraphRetriever:
     def lookup(
         self,
         entities: List[str],
+        org_id: Optional[str] = None,
         relation_type: Optional[str] = None,
         limit: int = 10,
         edge_ttl_days: Optional[int] = None,
@@ -230,8 +165,8 @@ class GraphRetriever:
         - Attaches source_trust_tier from edge metadata.
         - Applies TTL / academic-term temporal validity filtering via last_verified and valid_until.
         """
-        if not entities:
-            return []
+        if not entities or not org_id:
+            return []  # no organization, no read: never fall back to a global lookup
 
         ttl_days = self.edge_ttl_days if edge_ttl_days is None else edge_ttl_days
         exclude_expired = (
@@ -245,28 +180,12 @@ class GraphRetriever:
             else (reference_time.replace(tzinfo=timezone.utc) if reference_time else datetime.now(timezone.utc))
         )
 
-        if hasattr(self, "_driver") and self._driver:
-            try:
-                with self._driver.session() as session:
-                    records = session.run("MATCH ...", entities=entities, relation_type=relation_type)
-                    evidence_list: List[Evidence] = []
-                    for rec in records:
-                        ev = self._edge_to_evidence(
-                            rec,
-                            now_utc=now_utc,
-                            edge_ttl_days=ttl_days,
-                            exclude_expired_seasonal=exclude_expired,
-                        )
-                        if ev is not None:
-                            evidence_list.append(ev)
-                    return evidence_list
-            except Exception as e:
-                logger.warning(f"Driver mock evaluation: {e}")
-
         lower_entities = {e.lower().strip() for e in entities if e.strip()}
         evidence_list = []
 
         for edge in self._relations:
+            if edge.get("org_id") != org_id:
+                continue
             subj_lower = edge["subject"].lower()
             obj_lower = edge["object"].lower()
 
@@ -296,8 +215,9 @@ class GraphRetriever:
     def graph_lookup(
         self,
         entities: List[str],
+        org_id: Optional[str] = None,
         relation_type: Optional[str] = None,
         limit: int = 10,
     ) -> List[Evidence]:
         """Alias for lookup method."""
-        return self.lookup(entities=entities, relation_type=relation_type, limit=limit)
+        return self.lookup(entities=entities, org_id=org_id, relation_type=relation_type, limit=limit)

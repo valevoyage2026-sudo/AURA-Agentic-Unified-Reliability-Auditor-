@@ -7,7 +7,11 @@ Implements:
 Enforces guardrails from AGENTS.md §1, §4, §5, §6, §8, §9 and Architecture.md §3.1.
 """
 
-from typing import Any, AsyncIterator, Dict, List, Optional, Union
+import functools
+import logging
+import time
+from collections import Counter
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Union
 from langgraph.graph import StateGraph, START, END
 
 from app.schemas.schemas import AuraState, Claim, Evidence, VerificationResult, ReliabilityReport
@@ -33,6 +37,72 @@ except ImportError:
             return {"evidence": [], "partial_retrieval": True}
 
 
+logger = logging.getLogger(__name__)
+
+
+def _step_summary(update: Any) -> Dict[str, Any]:
+    """Counts and ids only. Claim text and evidence text never go into the audit log."""
+    if not isinstance(update, dict):
+        return {}
+    out: Dict[str, Any] = {}
+    if update.get("claims") is not None:
+        out["claims"] = len(update["claims"])
+        out["claim_types"] = dict(Counter(_get_val(c, "type") for c in update["claims"]))
+    if isinstance(update.get("evidence"), dict):
+        counts = [len(v) for v in update["evidence"].values()]
+        out["evidence_items"] = sum(counts)
+        out["claims_without_evidence"] = sum(1 for c in counts if c == 0)
+    if isinstance(update.get("verifications"), dict):
+        out["verdicts"] = dict(Counter(_get_val(v, "verdict") for v in update["verifications"].values()))
+    if update.get("reliability") is not None:
+        out["reliability_score"] = _get_val(update["reliability"], "score")
+        out["reliability_bucket"] = _get_val(update["reliability"], "bucket")
+    if update.get("unresolved_claims") is not None:
+        out["unresolved_claims"] = len(update["unresolved_claims"])
+    if update.get("edits") is not None:
+        out["edits"] = len(update["edits"])
+    if update.get("iteration") is not None:
+        out["iteration"] = update["iteration"]
+    return out
+
+
+def _record_step(state: Any, event_type: str, payload: Dict[str, Any]) -> None:
+    """Persists one pipeline transition. Logging must never break the pipeline."""
+    trace_id = _get_val(state, "trace_id", "")
+    if not trace_id:
+        return
+    try:
+        from app.db.session import SessionLocal
+        from app.db.crud import log_trace
+        db = SessionLocal()
+        try:
+            log_trace(db, trace_id, event_type, {**payload, "org_id": _get_val(state, "org_id", "")})
+        finally:
+            db.close()
+    except Exception as err:
+        logger.warning(f"Could not record {event_type} for {trace_id}: {err}")
+
+
+def logged_step(name: str, fn: Callable) -> Callable:
+    """Wraps a pipeline node so each run, its outcome and its duration are written to the audit log."""
+    @functools.wraps(fn)
+    def wrapper(state):
+        started = time.perf_counter()
+        try:
+            update = fn(state)
+        except Exception as err:
+            _record_step(state, "STEP_FAILED", {
+                "step": name, "error_type": type(err).__name__,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            })
+            raise
+        _record_step(state, "STEP_COMPLETED", {
+            "step": name, "duration_ms": round((time.perf_counter() - started) * 1000, 1), **_step_summary(update),
+        })
+        return update
+    return wrapper
+
+
 def _get_val(state: Any, key: str, default: Any = None) -> Any:
     """Helper to read property from either dict/TypedDict or Pydantic BaseModel."""
     if isinstance(state, dict):
@@ -48,6 +118,12 @@ def plan_node(state: AuraState) -> Dict[str, Any]:
     return {"claims": claims}
 
 
+def _policy_library():
+    """Lazy import: the compliance service imports this package, so a top-level import would be circular."""
+    from app.core.compliance_service import compliance_service
+    return compliance_service
+
+
 def retrieve_node(state: AuraState) -> Dict[str, Any]:
     """
     Retrieve Node: Fetches evidence for each claim using HybridRetriever.
@@ -56,8 +132,10 @@ def retrieve_node(state: AuraState) -> Dict[str, Any]:
     evidence_map: Dict[str, List[Evidence]] = {}
 
     for claim in state.claims:
-        res = retriever.retrieve(query_text=claim.text)
-        evidence_list = res.get("evidence", [])
+        res = retriever.retrieve(query_text=claim.text, org_id=state.org_id)
+        evidence_list = list(res.get("evidence", []))
+        # The organization's own policy library (empty when org_id is empty).
+        evidence_list.extend(_policy_library().find_policy_evidence(claim.text, state.org_id))
         evidence_map[claim.id] = evidence_list
 
     return {"evidence": evidence_map}
@@ -179,13 +257,13 @@ def response_node(state: AuraState) -> Dict[str, Any]:
 workflow = StateGraph(AuraState)
 
 # Register Nodes
-workflow.add_node("plan", plan_node)
-workflow.add_node("retrieve", retrieve_node)
-workflow.add_node("short_circuit", short_circuit_node)
-workflow.add_node("verify", verify_node)
-workflow.add_node("evaluate", evaluate_node)
-workflow.add_node("repair", repair_node)
-workflow.add_node("response", response_node)
+workflow.add_node("plan", logged_step("plan", plan_node))
+workflow.add_node("retrieve", logged_step("retrieve", retrieve_node))
+workflow.add_node("short_circuit", logged_step("short_circuit", short_circuit_node))
+workflow.add_node("verify", logged_step("verify", verify_node))
+workflow.add_node("evaluate", logged_step("evaluate", evaluate_node))
+workflow.add_node("repair", logged_step("repair", repair_node))
+workflow.add_node("response", logged_step("response", response_node))
 
 # Linear entry edges: START -> plan -> retrieve
 workflow.add_edge(START, "plan")
