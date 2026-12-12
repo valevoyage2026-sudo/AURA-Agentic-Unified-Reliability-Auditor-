@@ -9,6 +9,7 @@ import { MinimalDashboard } from './components/dashboard/MinimalDashboard';
 import { AgentConfigurationPanel } from './components/config/AgentConfigurationPanel';
 import { API_URL, restoreSession } from './services/apiClient';
 import { OfficerPortal } from './components/officer/OfficerPortal';
+import { MembersPanel } from './components/officer/MembersPanel';
 
 export default function App() {
   const theme = useAuraStore((s) => s.theme);
@@ -16,6 +17,7 @@ export default function App() {
   const activeTab = useAuraStore((s) => s.activeTab);
   const currentUser = useAuraStore((s) => s.currentUser);
   const isDark = theme === 'dark';
+  const accent = useAuraStore((s) => s.organization?.accent_color);
 
   // Check backend health on mount
   useEffect(() => {
@@ -35,6 +37,13 @@ export default function App() {
     return () => window.removeEventListener('aura:signed-out', onSignedOut);
   }, []);
 
+  // The organization's accent colour overrides the default green for buttons, links and highlights.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (accent) { root.setProperty('--or', accent); root.setProperty('--nav', accent); }
+    else { root.removeProperty('--or'); root.removeProperty('--nav'); }
+  }, [accent]);
+
   // Synchronize dark class on document root to prevent media query dark-mode override
   useEffect(() => {
     if (isDark) {
@@ -51,7 +60,7 @@ export default function App() {
   if (viewState === 'login' || !currentUser) return <LoginPage />;
 
   // 3. Authenticated Workspace Router with Strict Role Containment
-  const isOfficer = currentUser.role === 'reviewer';
+  const isOfficer = currentUser.role !== 'user';
 
   const renderActiveModule = () => {
     // Student Role Protection: Students can only access the Advisory & Policy Audit Workbench
@@ -66,6 +75,8 @@ export default function App() {
         return <OfficerPortal />;
       case 'AuditWorkbench':
         return <AuditWorkbench />;
+      case 'Members':
+        return currentUser.role === 'admin' ? <MembersPanel /> : <OfficerPortal />;
       case 'AgentConfig':
         return <AgentConfigurationPanel />;
       case 'Overview':

@@ -185,3 +185,42 @@ If a handoff slips by more than half a day, the receiving dev works against a mo
 | Auth contract changes mid-sprint | Dev 4 keeps the client behind one module so only one file changes |
 | Merge conflicts in `main.py` and `workflow.py` | Dev 2 owns both; Dev 1 changes only through the shared auth dependency |
 | Interviews hard to schedule | Use warm contacts first; run shorter 15-minute calls; record at least 5 before Day 3 |
+
+---
+
+## Next session — to do (as of 2026-12-09)
+
+### Unblock first
+- [ ] Rebuild the backend container (`docker compose up -d --build backend`) or run the new backend locally on port 8001 and set `VITE_API_URL`. The old container has no auth, so sign-in does not work until then.
+- [ ] Click through demo login, create organization and the reviewer queue in a browser. Nothing has been checked visually yet.
+- [ ] Commit `AURA_IMPLEMENTATION.html` if it should live in the repo.
+
+### Backend (Dev 1, Dev 2)
+- [ ] Make `audit_hash` cover `policy_versions`.
+- [ ] Reload policies, reports and the review queue from Postgres at startup.
+- [ ] Filter Qdrant and the relationship graph by organization.
+- [ ] Add prompt-injection tests, a server-side upload size limit and rate limiting.
+- [ ] Add member list, deactivate and password change; add an invite code to sign-up.
+- [ ] Log every step of the `/v1/verify` pipeline.
+- [ ] Decide whether to re-check after a repair (the loop is dormant).
+- [ ] Choose `graph/` or `orchestrator/`; add real migrations.
+
+### Frontend (Dev 4)
+- [ ] Apply the organization logo and accent colour.
+- [ ] Show claims per audit, abstention rate and override rate on the Overview.
+- [ ] Add a members screen.
+- [ ] Accessibility pass and light/dark theme check.
+
+### Proof and validation (Dev 3, Dev 4)
+- [ ] Build the 100+ case holdout with per-category metrics and p95 latency.
+- [ ] Add the CI gate; fix over-abstention.
+- [ ] Run interviews and write the one-page summary.
+
+### Later (not started)
+- [ ] Let a user ask follow-up questions about an audit result (answers only from the org's policies and that report, with cited passages; says so when not covered).
+
+### Housekeeping
+- [ ] Update the README, `SECURITY_RULES.md`, DESIGN and `CODING_STANDARDS` to the new wording.
+- [ ] Confirm `test_retrieval.py` and `test_retrieval_algorithms.py` still pass.
+- [ ] Remove untracked skill files from earlier local commits, then push `ak_dev`.
+- [ ] Remove the demo-login lines from `backend/.env` and `frontend/.env.local` before production.

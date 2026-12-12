@@ -123,28 +123,36 @@ export const OfficerPortal: React.FC = () => {
   }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
 
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('domain', 'academic');
-      formData.append('source_trust_tier', '1');
-
-      const response = await apiFetch('/v1/documents/ground_truth/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) throw new Error('Backend upload failed');
-      const data = await response.json();
+      // Files are sent together; the server waits a few seconds for all of them, then ingests them as one batch.
+      const results = await Promise.all(files.map(async (file) => {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('domain', 'academic');
+        formData.append('source_trust_tier', '1');
+        try {
+          const response = await apiFetch('/v1/documents/ground_truth/upload', { method: 'POST', body: formData });
+          if (response.ok) return { name: file.name, error: null };
+          const body = await response.json().catch(() => null);
+          return { name: file.name, error: (body && body.detail) || 'Upload failed.' };
+        } catch {
+          return { name: file.name, error: 'Upload failed.' };
+        }
+      }));
 
       await fetchDocuments();
-      showNotification(`Added policy "${file.name}".`);
-    } catch {
-      showNotification(`We could not add this policy. Please try again.`, 'error');
+      const failed = results.filter((r) => r.error);
+      const added = results.length - failed.length;
+      if (failed.length === 0) {
+        showNotification(added === 1 ? `Added policy "${results[0].name}".` : `Added ${added} policies.`);
+      } else {
+        const detail = failed.map((r) => `${r.name}: ${r.error}`).join(' ');
+        showNotification(added > 0 ? `Added ${added}, but ${failed.length} failed. ${detail}` : detail, 'error');
+      }
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -333,7 +341,8 @@ export const OfficerPortal: React.FC = () => {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileUpload}
-                    accept=".pdf,.md,.txt,.csv"
+                    accept=".pdf,.md,.txt,.csv,.json"
+                    multiple
                     className="hidden"
                   />
                   <button
@@ -356,7 +365,7 @@ export const OfficerPortal: React.FC = () => {
               <div className="p-4 rounded-2xl border flex flex-col justify-between gap-3" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
-                    <Globe className="w-4 h-4" style={{ color: 'var(--nav)' }} />
+                    <Globe className="w-4 h-4" style={{ color: 'var(--link)' }} />
                     <span>Add a policy from a web page</span>
                   </div>
                   <p className="text-xs mt-1" style={{ color: 'var(--mut)' }}>

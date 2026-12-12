@@ -5,7 +5,8 @@ and audit logs.
 """
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Float, Integer, Text, JSON, DateTime, Boolean
+from sqlalchemy import Column, String, Float, Integer, Text, JSON, DateTime, Boolean, LargeBinary
+from sqlalchemy.orm import deferred
 from app.db.session import Base
 
 # Tenant used until authentication supplies a real org_id (token claim).
@@ -117,6 +118,8 @@ class OrganizationDB(Base):
     policy_pack = Column(String(64), nullable=False, default="registrar")
     logo_url = Column(String(512), nullable=True)
     accent_color = Column(String(16), nullable=True)
+    logo_mime = Column(String(32), nullable=True)  # set when a logo is stored
+    logo_data = deferred(Column(LargeBinary, nullable=True))  # not loaded unless asked for
     active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -128,7 +131,7 @@ class UserDB(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     email = Column(String(256), unique=True, index=True, nullable=False)
     name = Column(String(256), nullable=False)
-    role = Column(String(16), nullable=False)  # user | reviewer
+    role = Column(String(16), nullable=False)  # user | reviewer | admin
     org_id = Column(String(64), index=True, nullable=False)
     department = Column(String(256), nullable=True)
     password_hash = Column(String(256), nullable=True)

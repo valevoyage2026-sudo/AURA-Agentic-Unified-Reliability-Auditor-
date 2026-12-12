@@ -9,6 +9,8 @@ export const setToken = (token: string | null) => {
   else sessionStorage.removeItem(TOKEN_KEY);
 };
 
+export type Role = 'user' | 'reviewer' | 'admin';
+
 export interface OrgProfile {
   org_id: string;
   name: string;
@@ -19,7 +21,7 @@ export interface OrgProfile {
 
 export interface SessionData {
   access_token: string;
-  user: { id: string; email: string; name: string; role: 'user' | 'reviewer'; department: string };
+  user: { id: string; email: string; name: string; role: Role; department: string };
   organization: OrgProfile;
 }
 
@@ -62,7 +64,7 @@ export async function restoreSession(): Promise<SessionData | null> {
   return res.ok ? res.json() : null;
 }
 
-export async function registerOrg(input: { org_name: string; name: string; email: string; password: string }): Promise<SessionData> {
+export async function registerOrg(input: { org_name: string; name: string; email: string; password: string; invite_code?: string }): Promise<SessionData> {
   const res = await fetch(`${API_URL}/v1/auth/register-org`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -73,4 +75,72 @@ export async function registerOrg(input: { org_name: string; name: string; email
     throw new Error(typeof detail === 'string' ? detail : 'Could not create the organization.');
   }
   return res.json();
+}
+
+export interface Member {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+  department: string;
+  active: boolean;
+}
+
+async function failure(res: Response, fallback: string): Promise<Error> {
+  const detail = (await res.json().catch(() => ({}))).detail;
+  return new Error(typeof detail === 'string' ? detail : fallback);
+}
+
+export async function listMembers(): Promise<Member[]> {
+  const res = await apiFetch('/v1/auth/members');
+  if (!res.ok) throw await failure(res, 'Could not load members.');
+  return res.json();
+}
+
+export async function addMember(input: { name: string; email: string; role: Role; password: string }): Promise<void> {
+  const res = await apiFetch('/v1/auth/members', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await failure(res, 'Could not add the member.');
+}
+
+export async function setMemberActive(id: number, active: boolean): Promise<void> {
+  const res = await apiFetch(`/v1/auth/members/${id}/active`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ active }),
+  });
+  if (!res.ok) throw await failure(res, 'Could not update the member.');
+}
+
+export async function setAccentColor(accent_color: string | null): Promise<OrgProfile> {
+  const res = await apiFetch('/v1/auth/org/accent', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accent_color }),
+  });
+  if (!res.ok) throw await failure(res, 'Could not save the colour.');
+  return res.json();
+}
+
+export async function uploadLogo(file: File): Promise<OrgProfile> {
+  const body = new FormData();
+  body.append('file', file);
+  const res = await apiFetch('/v1/auth/org/logo', { method: 'PUT', body });
+  if (!res.ok) throw await failure(res, 'Could not upload the logo.');
+  return res.json();
+}
+
+export async function removeLogo(): Promise<OrgProfile> {
+  const res = await apiFetch('/v1/auth/org/logo', { method: 'DELETE' });
+  if (!res.ok) throw await failure(res, 'Could not remove the logo.');
+  return res.json();
+}
+
+// The logo needs the sign-in header, so an <img src> cannot load it directly: fetch it and hand back a blob URL.
+export async function fetchLogoBlobUrl(): Promise<string | null> {
+  const res = await apiFetch('/v1/auth/org/logo');
+  return res.ok ? URL.createObjectURL(await res.blob()) : null;
 }

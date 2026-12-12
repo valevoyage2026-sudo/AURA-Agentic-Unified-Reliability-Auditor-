@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuraStore, auraStore } from '../../store/useAuraStore';
+import { OrgLogo } from './OrgLogo';
 import {
   Moon,
   Sun,
@@ -12,6 +13,8 @@ import {
   ChevronDown,
   Repeat,
 } from 'lucide-react';
+
+const roleLabel = (role: string) => (role === 'admin' ? 'Admin' : role === 'reviewer' ? 'Reviewer' : 'User');
 
 export const HeaderBanner: React.FC = () => {
   const theme = useAuraStore((s) => s.theme);
@@ -101,12 +104,13 @@ export const HeaderBanner: React.FC = () => {
                 {(currentUser.name || 'U').charAt(0).toUpperCase()}
               </div>
 
+              <OrgLogo />
               <div className="text-left hidden sm:block">
                 <div className="font-semibold text-xs leading-none" style={{ color: 'var(--ink)' }}>
                   {currentUser.name}
                 </div>
                 <div className="text-[10px] mt-0.5 leading-none" style={{ color: 'var(--mut)' }}>
-                  {organization?.name ? `${organization.name} · ` : ''}{currentUser.role === 'reviewer' ? 'Reviewer' : 'User'}
+                  {organization?.name ? `${organization.name} · ` : ''}{roleLabel(currentUser.role)}
                 </div>
               </div>
 
@@ -136,10 +140,10 @@ export const HeaderBanner: React.FC = () => {
                 <div className="font-bold text-xs" style={{ color: 'var(--ink)' }}>{currentUser.name}</div>
                 <div className="text-[11px] font-mono" style={{ color: 'var(--mut)' }}>{currentUser.email}</div>
                 <div className="text-[10px] mt-1 inline-block px-2 py-0.5 rounded font-semibold uppercase" style={{
-                  background: currentUser.role === 'reviewer' ? 'rgba(22, 52, 95, 0.1)' : 'rgba(31, 157, 85, 0.1)',
-                  color: currentUser.role === 'reviewer' ? 'var(--nav)' : 'var(--ok)',
+                  background: currentUser.role !== 'user' ? 'rgba(22, 52, 95, 0.1)' : 'rgba(31, 157, 85, 0.1)',
+                  color: currentUser.role !== 'user' ? 'var(--nav)' : 'var(--ok)',
                 }}>
-                  {currentUser.role === 'reviewer' ? 'Reviewer account' : 'User account'} • {currentUser.department}
+                  {roleLabel(currentUser.role)} account • {currentUser.department}
                 </div>
               </div>
 

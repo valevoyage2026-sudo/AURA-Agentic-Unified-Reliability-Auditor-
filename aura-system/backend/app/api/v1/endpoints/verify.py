@@ -16,6 +16,7 @@ from app.orchestrator.graph import app_graph
 from app.agents.self_repair import SelfRepairAgent
 from app.agents.response_generator import ResponseGenerator
 from app.core.auth import AuthenticatedUser, require_document_auditor, require_history_viewer
+from app.core.rate_limit import verify_limit
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ def health_check(db: Session = Depends(get_db)):
     }
 
 
-@router.post("/verify", status_code=status.HTTP_200_OK)
+@router.post("/verify", status_code=status.HTTP_200_OK, dependencies=[Depends(verify_limit)])
 def verify_text(
     req: VerifyRequest,
     db: Session = Depends(get_db),
@@ -80,6 +81,7 @@ def verify_text(
             original_text=req.text,
             mode=req.mode,
             trace_id=trace_id,
+            org_id=user.org_id,
             max_iterations=settings.MAX_ITERATIONS
         )
 
@@ -98,6 +100,7 @@ def verify_text(
             trace_id=trace_id,
             event_type="PIPELINE_EXECUTED",
             payload={
+                "org_id": user.org_id,
                 "claims_extracted": len(final_state.claims),
                 "verifications_count": len(final_state.verifications),
                 "reliability_bucket": final_state.reliability.bucket if final_state.reliability else "unresolved"
@@ -131,6 +134,7 @@ def verify_text(
             trace_id=trace_id,
             event_type="VERIFICATION_COMPLETED",
             payload={
+                "org_id": user.org_id,
                 "reliability_score": response_payload.get("reliability_score"),
                 "reliability_bucket": response_payload.get("reliability_bucket"),
                 "edits_count": len(edits)
@@ -147,7 +151,7 @@ def verify_text(
             db=db,
             trace_id=trace_id,
             event_type="VERIFICATION_FAILED",
-            payload={"error_type": type(e).__name__}
+            payload={"org_id": user.org_id, "error_type": type(e).__name__}
         )
         # Sanitized error response (AGENTS.md §10.2)
         raise HTTPException(
@@ -171,11 +175,8 @@ def get_trace_audit(
             detail="Reserved path."
         )
 
-    audit_data = get_audit_by_trace_id(db=db, trace_id=trace_id)
     # A trace is visible only to the organization that created it.
-    owners = {(e.get("payload") or {}).get("org_id") for e in audit_data.get("events", [])} - {None}
-    if owners and owners != {user.org_id}:
-        audit_data = {"events": [], "verification_audit": None}
+    audit_data = get_audit_by_trace_id(db=db, trace_id=trace_id, org_id=user.org_id)
     if not audit_data.get("events") and not audit_data.get("verification_audit"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -108,7 +108,7 @@ def test_register_org_and_add_member():
     r = client.post("/v1/auth/register-org", json=body)
     assert r.status_code == 201
     data = r.json()
-    assert data["user"]["role"] == "reviewer" and data["organization"]["name"].startswith("Acme")
+    assert data["user"]["role"] == "admin" and data["organization"]["name"].startswith("Acme")
     org_id = data["organization"]["org_id"]
     h = {"Authorization": f"Bearer {data['access_token']}"}
     assert client.post("/v1/auth/register-org", json=body).status_code == 409

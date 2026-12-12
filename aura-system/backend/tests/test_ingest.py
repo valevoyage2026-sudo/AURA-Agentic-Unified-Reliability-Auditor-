@@ -161,6 +161,7 @@ def test_ingest_document_file_csv_table_and_qdrant_metadata(tmp_path):
 
     summary = ingest_document_file(
         csv_file,
+        org_id="org_a",
         vector_retriever=mock_vec,
         source_id="catalog_prereq_csv",
         source_trust_tier=1,
@@ -173,6 +174,7 @@ def test_ingest_document_file_csv_table_and_qdrant_metadata(tmp_path):
     assert summary["last_verified"]
     mock_vec.client.upsert.assert_called_once()
     upserted_points = mock_vec.client.upsert.call_args.kwargs["points"]
+    assert upserted_points[0].payload["org_id"] == "org_a"
     assert upserted_points[0].payload["source_id"] == "catalog_prereq_csv"
     assert upserted_points[0].payload["source_trust_tier"] == 1
     assert "| CS 201 | CS 101 | C |" in upserted_points[0].payload["text"]

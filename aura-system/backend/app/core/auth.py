@@ -2,7 +2,8 @@
 Authentication and role-based access control for AURA.
 
 - Signed bearer tokens (HS256, standard library only) carry the user, role and organization.
-- Roles: "user" (checks documents) and "reviewer" (manages policies, reviews results).
+- Roles: "user" (checks documents), "reviewer" (manages policies, reviews results) and
+  "admin" (everything a reviewer can do, plus managing the organization's members).
 - The role and organization come only from a verified token, never from a header the client chooses.
 """
 
@@ -23,7 +24,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-ROLES = {"user", "reviewer"}
+ROLES = {"user", "reviewer", "admin"}
 
 ROLE_CAPABILITIES = {
     "reviewer": {
@@ -41,13 +42,14 @@ ROLE_CAPABILITIES = {
         "export_reports",
     },
 }
+ROLE_CAPABILITIES["admin"] = ROLE_CAPABILITIES["reviewer"] | {"manage_members"}
 
 
 class AuthenticatedUser(BaseModel):
     user_id: str
     email: str
     name: str = ""
-    role: str  # "user" | "reviewer"
+    role: str  # "user" | "reviewer" | "admin"
     org_id: str
     capabilities: Set[str]
 
@@ -171,3 +173,4 @@ require_telemetry_viewer = require_capability("view_telemetry")
 require_history_viewer = require_capability("view_audit_history")
 require_exporter = require_capability("export_reports")
 require_reviewer = require_capability("review_claims")
+require_admin = require_capability("manage_members")
