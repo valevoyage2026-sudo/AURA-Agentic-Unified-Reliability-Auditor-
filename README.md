@@ -285,9 +285,9 @@ Expected output:
 
 ```
 .
-├── ACADEMIC_DEMO_WALKTHROUGH.md   # Step-by-step UI demo guide and demo talk track
 ├── AGENTS.md                      # Strict agent contracts, guardrails & failure modes
-├── SECURITY_RULES.md              # Zero hardcoded credentials, PII & injection bans
+├── docs/                          # Scope, architecture, skills, security rules, coding standards, walkthroughs, diagrams
+├── tasks/                         # To-do lists and work logs, one dated sub-folder each (YYYY-MM-DD)
 ├── README.md                      # Primary project documentation and architecture
 ├── docker-compose.yml             # Container orchestration (UI, API, Postgres, Qdrant, Redis)
 └── aura-system/

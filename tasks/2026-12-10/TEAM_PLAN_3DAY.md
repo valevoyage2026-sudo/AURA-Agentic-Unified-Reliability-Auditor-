@@ -1,6 +1,6 @@
 # AURA — 3-Day Sprint Plan (4 Developers)
 
-Source of truth for scope: [`SCOPE.md`](SCOPE.md). Long-range order: [`PLAN.md`](PLAN.md). This file covers only what can realistically be done in **3 days** and who owns what.
+Source of truth for scope: [`SCOPE.md`](../../docs/SCOPE.md). Long-range order: [`PLAN.md`](PLAN.md). This file covers only what can realistically be done in **3 days** and who owns what.
 
 ## Sprint goal
 By end of Day 3, AURA has **real authentication with org isolation, a persistent audit trail, a reviewer queue, and an accuracy benchmark enforced in CI**, so a pilot customer can safely try it. Anything not listed here is v1.1.

@@ -1,6 +1,6 @@
 # AURA — Implementation Plan
 
-Scope lives in [`SCOPE.md`](SCOPE.md). This file orders the work.
+Scope lives in [`SCOPE.md`](../../docs/SCOPE.md). This file orders the work.
 
 ## Phase 0 — Cleanup (no behaviour change)
 - Delete empty stub files: `core/security.py` (or implement per `SECURITY_RULES.md`), `scripts/init_db.py`, `scripts/seed_knowledge_graph.py`, `Makefile`, `infra/docker/nginx.conf`, frontend `hooks/*`, `services/api.ts`, `services/websocket.ts`, `types/api.ts`, `components/chat/*`.
