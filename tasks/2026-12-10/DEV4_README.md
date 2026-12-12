@@ -71,4 +71,4 @@ Dev 4 is responsible for establishing the core foundation that unblocks Dev 1 (O
 - [x] `config.py` committed with default `max_iterations = 2`.
 - [x] `sample_responses.json` committed to `data/`.
 - [x] FastAPI `/health` and `/v1/verify` stubs online.
-- [x] Dev 4 Day 1 README documentation created in `doc/DEV4_README.md`.
+- [x] Dev 4 Day 1 README documentation created in `tasks/2026-12-10/DEV4_README.md`.

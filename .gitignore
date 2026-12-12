@@ -49,3 +49,6 @@ aura-system/reference/aura-suite(1).html
 *.sqlite3
 *.log
 qdrant_storage/
+
+# Local test credentials (never commit)
+TEST_CREDENTIALS.md
