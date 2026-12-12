@@ -365,7 +365,7 @@ export const OfficerPortal: React.FC = () => {
               <div className="p-4 rounded-2xl border flex flex-col justify-between gap-3" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink)' }}>
-                    <Globe className="w-4 h-4" style={{ color: 'var(--nav)' }} />
+                    <Globe className="w-4 h-4" style={{ color: 'var(--link)' }} />
                     <span>Add a policy from a web page</span>
                   </div>
                   <p className="text-xs mt-1" style={{ color: 'var(--mut)' }}>

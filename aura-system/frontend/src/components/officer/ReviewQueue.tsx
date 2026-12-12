@@ -63,7 +63,7 @@ export const ReviewQueue: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-3">
-      {error && <div role="alert" className="text-xs" style={{ color: '#b42318' }}>{error}</div>}
+      {error && <div role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{error}</div>}
       {items.length === 0 && !error && (
         <div className="aura-card p-6 text-sm" style={{ color: 'var(--mut)' }}>
           Nothing needs review right now. Flagged statements from checked documents show up here.

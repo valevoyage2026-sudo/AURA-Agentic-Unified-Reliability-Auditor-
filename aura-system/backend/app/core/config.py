@@ -5,6 +5,15 @@ Loads environment variables safely via pydantic-settings.
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+def sqlalchemy_url(url: str) -> str:
+    """SQLAlchemy reads a bare postgresql:// URL as the psycopg2 driver, but this project installs psycopg 3.
+    DATABASE_URL stays a plain libpq URL (LangGraph's checkpointer needs that); only SQLAlchemy gets the driver."""
+    for plain in ("postgresql://", "postgres://"):
+        if url.startswith(plain):
+            return "postgresql+psycopg://" + url[len(plain):]
+    return url
+
+
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "info"
@@ -48,6 +57,7 @@ class Settings(BaseSettings):
     AUTH_SECRET: str = ""  # required when ENVIRONMENT=production
     AUTH_TOKEN_TTL_MINUTES: int = 480
     ALLOW_DEMO_LOGIN: bool = False  # development only
+    ORG_INVITE_CODE: str = ""  # required to create an organization; empty = open in development, closed in production
 
     model_config = SettingsConfigDict(
         env_file=".env",

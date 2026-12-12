@@ -8,6 +8,7 @@ const DEMO_ENABLED = import.meta.env.VITE_DEMO_LOGIN === 'true';
 export const LoginPage: React.FC = () => {
   const [mode, setMode] = useState<'signin' | 'create'>('signin');
   const [orgName, setOrgName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +29,7 @@ export const LoginPage: React.FC = () => {
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === 'create') run(() => registerOrg({ org_name: orgName.trim(), name: fullName.trim(), email: email.trim(), password }));
+    if (mode === 'create') run(() => registerOrg({ org_name: orgName.trim(), name: fullName.trim(), email: email.trim(), password, invite_code: inviteCode.trim() || undefined }));
     else run(() => login(email.trim(), password));
   };
 
@@ -71,7 +72,7 @@ export const LoginPage: React.FC = () => {
           </h2>
           <p className="text-xs mb-6" style={{ color: 'var(--mut)' }}>
             {mode === 'create'
-              ? 'You become the first reviewer. You can add your team afterwards.'
+              ? 'You become the organization admin. You can add your team afterwards.'
               : 'Use the account your organization gave you.'}
           </p>
 
@@ -90,6 +91,14 @@ export const LoginPage: React.FC = () => {
               Your name
               <input
                 type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} required
+                className="w-full p-2.5 rounded border text-xs outline-none"
+                style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--ink)' }}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium" style={{ color: 'var(--ink)' }}>
+              Invite code <span style={{ color: 'var(--mut)', fontWeight: 400 }}>(if your operator gave you one)</span>
+              <input
+                type="password" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} autoComplete="off"
                 className="w-full p-2.5 rounded border text-xs outline-none"
                 style={{ background: 'var(--card)', borderColor: 'var(--line)', color: 'var(--ink)' }}
               />
@@ -119,7 +128,7 @@ export const LoginPage: React.FC = () => {
               </span>
             </label>
 
-            {error && <div role="alert" className="text-xs" style={{ color: 'var(--bad, #b42318)' }}>{error}</div>}
+            {error && <div role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{error}</div>}
 
             <button
               type="submit" disabled={busy}

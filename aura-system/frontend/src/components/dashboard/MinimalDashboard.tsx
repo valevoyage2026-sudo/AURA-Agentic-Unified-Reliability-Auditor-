@@ -55,11 +55,19 @@ export const MinimalDashboard: React.FC = () => {
     overall_reliability_rate: number;
     contradictions_intercepted: number;
     ground_truth_documents_active: number;
+    claims_per_audit: number;
+    abstention_rate: number;
+    reviews_total: number;
+    override_rate: number;
   }>({
     total_audits: 0,
     overall_reliability_rate: 0,
     contradictions_intercepted: 0,
     ground_truth_documents_active: 0,
+    claims_per_audit: 0,
+    abstention_rate: 0,
+    reviews_total: 0,
+    override_rate: 0,
   });
   const [liveReports, setLiveReports] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -230,6 +238,23 @@ export const MinimalDashboard: React.FC = () => {
             </span>
           </div>
         </div>
+      </div>
+
+{/* Second row: how the checks and reviewers are behaving */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {[
+          { label: 'Statements per document', value: metrics.claims_per_audit.toFixed(1), note: 'Average' },
+          { label: 'Not covered by policy', value: `${(metrics.abstention_rate * 100).toFixed(1)}%`, note: 'Share of statements' },
+          { label: 'Reviewer overrides', value: `${(metrics.override_rate * 100).toFixed(1)}%`, note: `${metrics.reviews_total} reviewed` },
+        ].map((tile) => (
+          <div key={tile.label} className="p-4 rounded-lg border" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mut)' }}>{tile.label}</span>
+            <div className="mt-3 flex items-baseline justify-between">
+              <span className="text-2xl font-bold tracking-tight tabular-nums" style={{ color: 'var(--ink)' }}>{tile.value}</span>
+              <span className="text-xs" style={{ color: 'var(--mut)' }}>{tile.note}</span>
+            </div>
+          </div>
+        ))}
       </div>
 
 {/* Main Audit Executions Center - Warm Editorial Table */}

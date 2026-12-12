@@ -6,6 +6,7 @@ import {
   Activity,
   Database,
   FileCheck,
+  Users,
 } from 'lucide-react';
 
 export const AgentSidebar: React.FC = () => {
@@ -15,14 +16,17 @@ export const AgentSidebar: React.FC = () => {
 
   if (!isLeftSidebarOpen) return null;
 
-  const isOfficer = currentUser?.role === 'reviewer';
+  const isOfficer = currentUser?.role !== undefined && currentUser.role !== 'user';
 
   // Role-gated navigation items: Officers get full administrative tools; Students only get advisory auditing
   const navItems = isOfficer
     ? [
+        ...[
         { id: 'AuditWorkbench' as const, label: 'Check a document', icon: 'shield' },
         { id: 'KnowledgeVault' as const, label: 'Policy Library', icon: 'database' },
         { id: 'Overview' as const, label: 'Overview', icon: 'activity' },
+        ],
+        ...(currentUser?.role === 'admin' ? [{ id: 'Members' as const, label: 'Members', icon: 'users' }] : []),
       ]
     : [
         { id: 'AuditWorkbench' as const, label: 'Check a document', icon: 'shield' },
@@ -36,6 +40,8 @@ export const AgentSidebar: React.FC = () => {
         return <Database className="w-[18px] h-[18px]" strokeWidth={1.7} />;
       case 'activity':
         return <Activity className="w-[18px] h-[18px]" strokeWidth={1.7} />;
+      case 'users':
+        return <Users className="w-[18px] h-[18px]" strokeWidth={1.7} />;
       case 'pipeline':
         return <Sliders className="w-[18px] h-[18px]" strokeWidth={1.7} />;
       default:

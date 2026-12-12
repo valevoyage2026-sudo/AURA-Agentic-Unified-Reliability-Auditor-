@@ -15,6 +15,8 @@
   --icon-bg: #e0eee9;
   --ok: #1f9d55;
   --nav: #0f3f32;
+  --link: #0f3f32;
+  --bad: #b42318;
   --err: #c0392b;
 
   --sp-2: 2px;
@@ -41,6 +43,8 @@
   --txt: #cfe3da;
   --mut: #7fa396;
   --nav: #1e7b5e;
+  --link: #6fd0ae;
+  --bad: #ff8a7a;
   --err: #c0392b;
 }
 .mount {
@@ -864,3 +868,7 @@ svg.i {
 .dark .aura-side-art { display: none; }
 .aura-badge { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-weight: 500; }
 .dark .aura-badge { background: transparent; }
+
+/* Keyboard focus: visible ring; file input hidden inside a label shows it on the label */
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+label:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
