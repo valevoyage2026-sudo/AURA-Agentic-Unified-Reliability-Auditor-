@@ -130,6 +130,7 @@ class AuditReportRequest(BaseModel):
     domain: DomainProfile = Field(default="general")
     title: Optional[str] = Field(default="Untitled High-Stakes Audit Report")
     mode: Literal["audit_only"] = "audit_only"
+    category_ids: Optional[List[str]] = Field(default=None, description="Only use policies in these categories; empty = all")
 
 
 class ComplianceAuditReport(BaseModel):

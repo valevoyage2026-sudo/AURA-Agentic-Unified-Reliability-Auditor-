@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { auraStore } from '../store/useAuraStore';
 import { demoLogin, login, registerOrg } from '../services/apiClient';
-import { ArrowRight, Lock, Mail } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock, Mail } from 'lucide-react';
 
 const DEMO_ENABLED = import.meta.env.VITE_DEMO_LOGIN === 'true';
 
@@ -36,8 +36,14 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col md:flex-row font-sans" style={{ background: 'var(--bg)', color: 'var(--txt)' }}>
       <div
-        className="flex-1 p-8 lg:p-12 flex flex-col justify-between hidden md:flex border-r"
-        style={{ borderColor: 'var(--line)', background: 'var(--card)' }}
+        className="flex-1 p-8 lg:p-12 flex flex-col gap-16 hidden md:flex border-r"
+        style={{
+          borderColor: 'var(--line)',
+          backgroundColor: 'var(--card)',
+          backgroundImage: "linear-gradient(160deg, color-mix(in srgb, var(--card) 92%, transparent) 0%, color-mix(in srgb, var(--card) 60%, transparent) 45%, transparent 80%), url('/assets/aura/landing-bg.jpg')",
+          backgroundSize: 'cover',
+          backgroundPosition: 'right bottom',
+        }}
       >
         <div className="flex items-center gap-3">
           <img src="/assets/aura/logo.svg" alt="AURA" className="w-7 h-7" />
@@ -46,15 +52,14 @@ export const LoginPage: React.FC = () => {
             Audit · Verify · Trust
           </small>
         </div>
-        <div className="max-w-md my-auto py-10">
-          <h1 className="aura-serif text-3xl font-bold leading-tight mb-3" style={{ color: 'var(--ink)' }}>
+        <div className="max-w-md">
+          <h1 className="text-4xl aura-serif leading-[1.15]  text-balance mb-4" style={{ color: 'var(--ink)' }}>
             Check documents against your own policies.
           </h1>
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--mut)' }}>
+          <p className="text-base leading-relaxed" style={{ color: 'var(--txt)' }}>
             Users check documents and see the exact policy behind every result. Reviewers manage the policy library and look at flagged results.
           </p>
         </div>
-        <img src="/assets/aura/mountains-card.jpg" alt="" className="w-full rounded-2xl" />
       </div>
 
       <div className="flex-1 flex flex-col justify-center p-6 sm:p-10 lg:p-16">
@@ -62,15 +67,16 @@ export const LoginPage: React.FC = () => {
           <button
             type="button"
             onClick={() => auraStore.setViewState('landing')}
-            className="text-xs mb-6 cursor-pointer"
-            style={{ color: 'var(--mut)' }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 mb-6 rounded-md border text-sm font-semibold cursor-pointer transition-colors hover:bg-[var(--card)]"
+            style={{ color: 'var(--ink)', borderColor: 'var(--ink)', background: 'transparent' }}
           >
-            ← Back
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            Back to home
           </button>
-          <h2 className="aura-serif text-xl font-bold mb-1" style={{ color: 'var(--ink)' }}>
+          <h2 className="text-2xl aura-serif mb-1" style={{ color: 'var(--ink)' }}>
             {mode === 'create' ? 'Create your organization' : 'Sign in'}
           </h2>
-          <p className="text-xs mb-6" style={{ color: 'var(--mut)' }}>
+          <p className="text-sm mb-6" style={{ color: 'var(--mut)' }}>
             {mode === 'create'
               ? 'You become the organization admin. You can add your team afterwards.'
               : 'Use the account your organization gave you.'}

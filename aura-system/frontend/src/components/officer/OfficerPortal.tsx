@@ -4,6 +4,7 @@ import { apiFetch } from '../../services/apiClient';
 import { useAuraStore, auraStore } from '../../store/useAuraStore';
 import { AgentConfigurationPanel } from '../config/AgentConfigurationPanel';
 import {
+  Plus,
   Database,
   UploadCloud,
   Globe,
@@ -32,7 +33,16 @@ interface IndexedDocument {
   indexedAt: string;
   status: 'indexed' | 'processing' | 'pending';
   hash: string;
+  categoryId: string;
 }
+
+interface PolicyCategory {
+  id: string;
+  name: string;
+  document_count: number;
+}
+
+const NEW_CATEGORY = '__new__';
 
 export const OfficerPortal: React.FC = () => {
   const theme = useAuraStore((s) => s.theme);
@@ -47,6 +57,11 @@ export const OfficerPortal: React.FC = () => {
   const [linkTitle, setLinkTitle] = useState('');
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
+  const [categories, setCategories] = useState<PolicyCategory[]>([]);
+  const [categoryView, setCategoryView] = useState<string>('all'); // 'all' | 'none' | category id
+  const [uploadCategory, setUploadCategory] = useState<string>(''); // '' = no category
+  const [newCategory, setNewCategory] = useState('');
+  const [uploadNewName, setUploadNewName] = useState(''); // used when uploadCategory === NEW_CATEGORY
   const [metrics, setMetrics] = useState<{
     total_audits: number;
     overall_reliability_rate: number;
@@ -89,6 +104,7 @@ export const OfficerPortal: React.FC = () => {
               indexedAt: d.created_at ? d.created_at.replace('T', ' ').slice(0, 16) : 'Active',
               status: d.status === 'INDEXED' ? 'indexed' : 'pending',
               hash: d.doc_id.length > 20 ? d.doc_id : `sha256:${d.doc_id}`,
+              categoryId: (d.metadata && d.metadata.category_id) || '',
             }))
           );
         }
@@ -96,6 +112,59 @@ export const OfficerPortal: React.FC = () => {
     } catch {
       // Offline: keep whatever is shown
     }
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const response = await apiFetch('/v1/policy-categories');
+      if (response.ok) setCategories(await response.json());
+    } catch {
+      // keep what is shown
+    }
+  };
+
+  const categoryRequest = async (path: string, method: string, body?: object, okMessage?: string) => {
+    try {
+      const response = await apiFetch(path, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => null);
+        showNotification((err && err.detail) || 'Could not update categories.', 'error');
+        return false;
+      }
+      if (okMessage) showNotification(okMessage);
+      await Promise.all([fetchCategories(), fetchDocuments()]);
+      return true;
+    } catch {
+      showNotification('Could not update categories.', 'error');
+      return false;
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    const name = newCategory.trim();
+    if (!name) {
+      showNotification('Type a name for the new category first.', 'error');
+      return;
+    }
+    if (await categoryRequest('/v1/policy-categories', 'POST', { name }, `Created category "${name}".`)) setNewCategory('');
+  };
+
+  const handleRenameCategory = async (cat: PolicyCategory) => {
+    const name = window.prompt('New category name', cat.name)?.trim();
+    if (name && name !== cat.name) await categoryRequest(`/v1/policy-categories/${cat.id}`, 'PATCH', { name }, 'Category renamed.');
+  };
+
+  const handleDeleteCategory = async (cat: PolicyCategory) => {
+    if (!window.confirm(`Delete the empty category "${cat.name}"?`)) return;
+    if (await categoryRequest(`/v1/policy-categories/${cat.id}`, 'DELETE', undefined, 'Category deleted.')) setCategoryView('all');
+  };
+
+  const handleMoveDocument = async (docId: string, categoryId: string) => {
+    await categoryRequest(`/v1/documents/ground_truth/${docId}/category`, 'PATCH', { category_id: categoryId || null });
   };
 
   const fetchTelemetry = async () => {
@@ -119,12 +188,41 @@ export const OfficerPortal: React.FC = () => {
 
   React.useEffect(() => {
     fetchDocuments();
+    fetchCategories();
     fetchTelemetry();
   }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
+
+    // Resolve the target category first: an existing one, or a new one created from the typed name.
+    let categoryId = uploadCategory;
+    if (uploadCategory === NEW_CATEGORY) {
+      const name = uploadNewName.trim();
+      if (!name) {
+        showNotification('Type a name for the new category, or choose an existing one.', 'error');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+      const existing = categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        categoryId = existing.id;
+      } else {
+        const res = await apiFetch('/v1/policy-categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => null);
+          showNotification((err && err.detail) || 'Could not create the category.', 'error');
+          if (fileInputRef.current) fileInputRef.current.value = '';
+          return;
+        }
+        categoryId = (await res.json()).id;
+      }
+    }
 
     setUploading(true);
     try {
@@ -134,6 +232,7 @@ export const OfficerPortal: React.FC = () => {
         formData.append('file', file);
         formData.append('domain', 'academic');
         formData.append('source_trust_tier', '1');
+        if (categoryId) formData.append('category_id', categoryId);
         try {
           const response = await apiFetch('/v1/documents/ground_truth/upload', { method: 'POST', body: formData });
           if (response.ok) return { name: file.name, error: null };
@@ -144,7 +243,11 @@ export const OfficerPortal: React.FC = () => {
         }
       }));
 
-      await fetchDocuments();
+      await Promise.all([fetchDocuments(), fetchCategories()]);
+      if (uploadCategory === NEW_CATEGORY) {
+        setUploadCategory(categoryId);
+        setUploadNewName('');
+      }
       const failed = results.filter((r) => r.error);
       const added = results.length - failed.length;
       if (failed.length === 0) {
@@ -221,8 +324,14 @@ export const OfficerPortal: React.FC = () => {
   };
 
   const filteredDocs = documents.filter((d) =>
-    d.title.toLowerCase().includes(searchFilter.toLowerCase()) || d.type.toLowerCase().includes(searchFilter.toLowerCase())
+    (categoryView === 'all' || (categoryView === 'none' ? !d.categoryId : d.categoryId === categoryView)) &&
+    (d.title.toLowerCase().includes(searchFilter.toLowerCase()) || d.type.toLowerCase().includes(searchFilter.toLowerCase()))
   );
+  const uploadTarget = uploadCategory === NEW_CATEGORY
+    ? uploadNewName.trim()
+    : categories.find((c) => c.id === uploadCategory)?.name ?? '';
+  const uncategorizedCount = documents.filter((d) => !d.categoryId).length;
+  const selectedCategory = categories.find((c) => c.id === categoryView);
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-y-auto" style={{ background: 'var(--bg)', color: 'var(--txt)' }}>
@@ -336,7 +445,32 @@ export const OfficerPortal: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <select
+                    value={uploadCategory}
+                    onChange={(e) => setUploadCategory(e.target.value)}
+                    aria-label="Category for the uploaded files (optional)"
+                    className="px-2 py-2 rounded border text-xs"
+                    style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--ink)' }}
+                  >
+                    <option value="">No category</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                    <option value={NEW_CATEGORY}>+ New category...</option>
+                  </select>
+                  {uploadCategory === NEW_CATEGORY && (
+                    <input
+                      type="text"
+                      value={uploadNewName}
+                      onChange={(e) => setUploadNewName(e.target.value)}
+                      maxLength={80}
+                      placeholder="Category name"
+                      aria-label="Name of the new category"
+                      className="px-2 py-2 rounded border text-xs w-36 bg-transparent"
+                      style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}
+                    />
+                  )}
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -353,7 +487,7 @@ export const OfficerPortal: React.FC = () => {
                     style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(30, 123, 94, 0.25)' }}
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
-                    <span>{uploading ? 'Adding...' : 'Choose a file'}</span>
+                    <span>{uploading ? 'Adding...' : uploadTarget ? `Upload to category "${uploadTarget}"` : 'Choose a file'}</span>
                   </button>
                   <span className="text-[11px] font-mono" style={{ color: 'var(--mut)' }}>
                     Up to 25 MB
@@ -397,6 +531,59 @@ export const OfficerPortal: React.FC = () => {
 
             {/* Inventory Table Card */}
             <div className="p-5 rounded-2xl border flex flex-col gap-4" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter policies by category">
+                {[
+                  { id: 'all', label: `All (${documents.length})` },
+                  ...categories.map((c) => ({ id: c.id, label: `${c.name} (${c.document_count})` })),
+                  { id: 'none', label: `No category (${uncategorizedCount})` },
+                ].map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    aria-pressed={categoryView === chip.id}
+                    onClick={() => setCategoryView(chip.id)}
+                    className="px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer"
+                    style={{ borderColor: 'var(--line)', background: categoryView === chip.id ? 'var(--or)' : 'var(--bg)', color: categoryView === chip.id ? '#fff' : 'var(--ink)' }}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+                {selectedCategory && (
+                  <>
+                    <button type="button" onClick={() => handleRenameCategory(selectedCategory)} className="px-2 py-1 text-[11px] underline cursor-pointer" style={{ color: 'var(--link)' }}>
+                      Rename
+                    </button>
+                    {selectedCategory.document_count === 0 && (
+                      <button type="button" onClick={() => handleDeleteCategory(selectedCategory)} className="px-2 py-1 text-[11px] underline cursor-pointer" style={{ color: 'var(--bad)' }}>
+                        Delete
+                      </button>
+                    )}
+                  </>
+                )}
+                <form
+                  className="flex items-center gap-2 ml-auto"
+                  onSubmit={(e) => { e.preventDefault(); handleCreateCategory(); }}
+                >
+                  <input
+                    type="text"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    maxLength={80}
+                    placeholder="New category"
+                    aria-label="New category name"
+                    className="px-3 py-1.5 rounded border text-xs w-44 bg-transparent"
+                    style={{ borderColor: 'var(--or)', color: 'var(--ink)' }}
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer"
+                    style={{ background: 'var(--or)', boxShadow: '0 4px 10px rgba(30, 123, 94, 0.25)' }}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add category</span>
+                  </button>
+                </form>
+              </div>
               <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--line)' }}>
                 <div className="flex items-center gap-2">
                   <Database className="w-4 h-4" style={{ color: 'var(--ink)' }} />
@@ -432,15 +619,25 @@ export const OfficerPortal: React.FC = () => {
                 </div>
               </div>
 
+              {documents.length === 0 && (
+                <div className="rounded-xl border p-4 text-xs" style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--ink)' }}>
+                  <div className="font-semibold mb-1">No policies yet. To get started:</div>
+                  <ol className="list-decimal pl-5 space-y-0.5" style={{ color: 'var(--mut)' }}>
+                    <li>Optional: add a category (for example "Fees" or "Exams") to keep policies organised.</li>
+                    <li>Choose the category, then pick your policy files. You can select many at once.</li>
+                    <li>Go to the audit screen and check a document against them.</li>
+                  </ol>
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr className="border-b" style={{ borderColor: 'var(--line)', color: 'var(--mut)' }}>
                       <th className="py-2.5 font-medium">Name</th>
+                      <th className="py-2.5 font-medium">Category</th>
                       <th className="py-2.5 font-medium">File type</th>
                       <th className="py-2.5 font-medium">Sections</th>
-                      <th className="py-2.5 font-medium">Source level</th>
-                      <th className="py-2.5 font-medium">ID</th>
+                      <th className="py-2.5 font-medium">Source</th>
                       <th className="py-2.5 font-medium">Added on</th>
                       <th className="py-2.5 font-medium">Status</th>
                       <th className="py-2.5 font-medium text-right">Remove</th>
@@ -456,27 +653,38 @@ export const OfficerPortal: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-3">
+                          <select
+                            value={doc.categoryId}
+                            onChange={(e) => handleMoveDocument(doc.id, e.target.value)}
+                            aria-label={`Category of ${doc.title}`}
+                            className="px-1.5 py-1 rounded border text-[11px] max-w-[9rem]"
+                            style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: 'var(--ink)' }}
+                          >
+                            <option value="">None</option>
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-3">
                           <span className="aura-badge">
                             {doc.type}
                           </span>
                         </td>
                         <td className="py-3 font-mono font-semibold" style={{ color: 'var(--ink)' }}>
-                          {doc.chunks} passages
+                          {doc.chunks} {doc.chunks === 1 ? 'section' : 'sections'}
                         </td>
                         <td className="py-3">
                           <span className="aura-badge">
-                            {doc.trustTier === 1 ? 'Official' : 'Other'}
+                            {doc.trustTier === 1 ? 'Official policy' : 'Other'}
                           </span>
-                        </td>
-                        <td className="py-3 font-mono text-[11px]" style={{ color: 'var(--mut)' }}>
-                          {doc.id.length > 22 ? doc.id.slice(0, 22) + '...' : doc.id}
                         </td>
                         <td className="py-3 font-mono text-[11px]" style={{ color: 'var(--mut)' }}>
                           {doc.indexedAt}
                         </td>
                         <td className="py-3">
                           <span className="aura-badge" style={{ color: 'var(--ink)' }}>
-                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--or2)' }} /> Indexed
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--or2)' }} /> Active
                           </span>
                         </td>
                         <td className="py-3 text-right">

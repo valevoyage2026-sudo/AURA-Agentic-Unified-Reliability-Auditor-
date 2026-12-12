@@ -339,7 +339,8 @@ class ComplianceAuditService:
             logger.warning(f"Could not read policy versions: {err}")
             return {}
 
-    def find_policy_evidence(self, claim_text: str, org_id: str, domain: Optional[str] = None, limit: int = 3) -> List[Evidence]:
+    def find_policy_evidence(self, claim_text: str, org_id: str, domain: Optional[str] = None, limit: int = 3,
+                             category_ids: Optional[List[str]] = None) -> List[Evidence]:
         """
         Best-matching passages from ONE organization's policy library for a claim.
         An empty org_id reads nothing. `domain` limits matching to that domain plus "general".
@@ -353,6 +354,8 @@ class ComplianceAuditService:
         scored: List[tuple] = []
         for doc_id, doc in _org_documents(org_id).items():
             if domain and doc["domain"] not in (domain, "general"):
+                continue
+            if category_ids and (doc.get("metadata") or {}).get("category_id") not in category_ids:
                 continue
             for chunk in doc["chunks"]:
                 for seg in split_segments(chunk):
@@ -405,7 +408,7 @@ class ComplianceAuditService:
         
         # Synthetic evidence matching across ingested documents or inline references
         for claim in claims:
-            matched_evidence = self.find_policy_evidence(claim.text, org_id, domain=request.domain)
+            matched_evidence = self.find_policy_evidence(claim.text, org_id, domain=request.domain, category_ids=request.category_ids)
 
             # Run appropriate agent verification
             if claim.type == "citation":
@@ -433,6 +436,7 @@ class ComplianceAuditService:
                     "url": (stored_doc.get("metadata") or {}).get("url"),
                     "last_updated": stored_doc.get("timestamp"),
                     "snippet": ev.text,
+                    "context": next((c[:1500] for c in stored_doc.get("chunks", []) if ev.text in c), None),
                     "confidence": ev.confidence,
                     "trust_tier": ev.source_trust_tier
                 })
@@ -623,76 +627,15 @@ class ComplianceAuditService:
 
     def export_audit_certificate_pdf(self, request: AuditExportRequest, org_id: str = DEFAULT_ORG_ID) -> tuple[bytes, str]:
         """
-        Exports a compliance audit certificate as a downloadable PDF with an
+        Exports a compliance audit certificate as a downloadable, colour-coded PDF with an
         embedded QR code tied to the audit trace_id and SHA-256 audit hash.
         """
-        import io
-        import json
-        import qrcode
-        from fpdf import FPDF, XPos, YPos
-
-        def _pdf_safe(text: str) -> str:
-            return str(text).encode("latin-1", errors="replace").decode("latin-1")
+        from app.core.certificate_pdf import build_certificate_pdf
 
         report = self._get_report(request.trace_id, org_id)
-        timestamp = datetime.now(timezone.utc).isoformat()
-
         if not report:
             raise LookupError(f"No audit report found for {request.trace_id}")
-        cert_hash = report.audit_hash
-        trace_id = report.trace_id
-        title = report.document_title or "AURA Enterprise Compliance Audit Certificate"
-        domain = report.domain.upper()
-        score_str = f"{report.overall_score * 100:.1f}%"
-        bucket_str = report.bucket.upper()
-        claims_breakdown: List[Dict] = report.claims_breakdown
-
-        qr_payload = json.dumps(
-            {"trace_id": trace_id, "audit_hash": cert_hash},
-            separators=(",", ":"),
-        )
-        qr_img = qrcode.make(qr_payload)
-        qr_buffer = io.BytesIO()
-        qr_img.save(qr_buffer, format="PNG")
-        qr_buffer.seek(0)
-
-        pdf = FPDF()
-        pdf.set_auto_page_break(auto=True, margin=15)
-        pdf.add_page()
-
-        pdf.set_font("Helvetica", "B", 16)
-        pdf.cell(0, 10, _pdf_safe("AURA Enterprise Compliance Audit Certificate"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.ln(2)
-
-        pdf.set_font("Helvetica", "", 10)
-        pdf.cell(0, 6, _pdf_safe(f"Document Title: {title}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Trace ID: {trace_id}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Audit Hash: {cert_hash}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Timestamp: {report.timestamp if report else timestamp}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Domain Profile: {domain}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Overall Reliability Score: {score_str} | Bucket: {bucket_str}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.ln(4)
-
-        pdf.image(qr_buffer, w=38)
-        pdf.set_font("Helvetica", "I", 8)
-        pdf.cell(0, 5, _pdf_safe("Scan QR code to verify trace_id and SHA-256 audit_hash."), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.ln(4)
-
-        if claims_breakdown:
-            pdf.set_font("Helvetica", "B", 12)
-            pdf.cell(0, 8, _pdf_safe("Claim Breakdown & Audit Lineage"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-            pdf.set_font("Helvetica", "", 9)
-            for idx, item in enumerate(claims_breakdown, 1):
-                pdf.set_x(pdf.l_margin)
-                claim_line = f"{idx}. [{item.get('verdict', 'n/a')}] ({item.get('confidence', 0.0) * 100:.0f}%) {item.get('text', '')}"
-                pdf.multi_cell(pdf.epw, 5, _pdf_safe(claim_line))
-                rationale = item.get("rationale", "")
-                if rationale:
-                    pdf.set_x(pdf.l_margin)
-                    pdf.multi_cell(pdf.epw, 5, _pdf_safe(f"   Rationale: {rationale}"))
-                pdf.ln(1)
-
-        return bytes(pdf.output()), cert_hash
+        return build_certificate_pdf(report), report.audit_hash
 
     def list_ground_truth_documents(self, domain: Optional[str] = None, org_id: str = DEFAULT_ORG_ID) -> DocumentListResponse:
         """Lists active ground truth documents in the knowledge store."""
@@ -729,6 +672,68 @@ class ComplianceAuditService:
             created_at=doc.get("timestamp", datetime.now(timezone.utc).isoformat()),
             metadata=doc.get("metadata", {})
         )
+
+    def list_policies(self, org_id: str, category_names: Dict[str, str]) -> List[Dict[str, Any]]:
+        """Read-only inventory of this organization's policies, for the sources page."""
+        versions = self._current_policy_versions(org_id)
+        items = []
+        for doc_id, doc in _org_documents(org_id).items():
+            cid = (doc.get("metadata") or {}).get("category_id")
+            items.append({
+                "doc_id": doc_id,
+                "title": doc.get("title", doc_id),
+                "category": category_names.get(cid) if cid else None,
+                "version": versions.get(doc_id),
+                "last_updated": doc.get("timestamp"),
+                "sections": len(doc.get("chunks", [])),
+            })
+        return sorted(items, key=lambda d: d["title"].lower())
+
+    def get_policy(self, doc_id: str, org_id: str, category_names: Dict[str, str]) -> Optional[Dict[str, Any]]:
+        """One policy of this organization with its full text, for previewing. None if it is not theirs."""
+        doc = _org_documents(org_id).get(doc_id)
+        if doc is None:
+            return None
+        meta = doc.get("metadata") or {}
+        return {
+            "doc_id": doc_id,
+            "title": doc.get("title", doc_id),
+            "category": category_names.get(meta.get("category_id")) if meta.get("category_id") else None,
+            "version": self._current_policy_versions(org_id).get(doc_id),
+            "last_updated": doc.get("timestamp"),
+            "url": meta.get("url"),
+            "content": (doc.get("content") or "")[:200_000],
+        }
+
+    def category_counts(self, org_id: str) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        for doc in _org_documents(org_id).values():
+            cid = (doc.get("metadata") or {}).get("category_id")
+            if cid:
+                counts[cid] = counts.get(cid, 0) + 1
+        return counts
+
+    def set_document_category(self, doc_id: str, category_id: Optional[str], org_id: str) -> bool:
+        """Moves a policy into a category (None = uncategorized). False if the document is not this org's."""
+        doc = _org_documents(org_id).get(doc_id)
+        if doc is None:
+            return False
+        meta = dict(doc.get("metadata") or {})
+        if category_id:
+            meta["category_id"] = category_id
+        else:
+            meta.pop("category_id", None)
+        doc["metadata"] = meta
+        if SessionLocal is not None:
+            db = SessionLocal()
+            try:
+                row = db.query(IngestedDocumentDB).filter_by(doc_id=doc_id, org_id=org_id).first()
+                if row is not None:
+                    row.metadata_json = meta
+                    db.commit()
+            finally:
+                db.close()
+        return True
 
     def delete_ground_truth_document(self, doc_id: str, org_id: str = DEFAULT_ORG_ID) -> DeleteDocumentResponse:
         """Deactivates and removes a ground truth document from authoritative retrieval."""
@@ -777,6 +782,7 @@ class ComplianceAuditService:
         domain: DomainProfile = "academic",
         on_claim_verified: Optional[Callable[[Dict], None]] = None,
         org_id: str = DEFAULT_ORG_ID,
+        category_ids: Optional[List[str]] = None,
     ) -> ComplianceAuditReport:
         """
         Parses a document submitted for verification and audits its claims against authoritative ground truth.
@@ -808,7 +814,8 @@ class ComplianceAuditService:
             document_text=extracted_text,
             domain=domain,
             title=f"Verification: {filename}",
-            mode="audit_only"
+            mode="audit_only",
+            category_ids=category_ids or None,
         )
         return self.audit_report(audit_req, on_claim_verified=on_claim_verified, org_id=org_id)
 
