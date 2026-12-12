@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../services/apiClient';
+import { SourcesView } from './SourcesView';
 import {
   AuditProgressPanel,
   AuditProgressState,
@@ -47,7 +48,8 @@ import {
   Activity,
   Layers,
   HeartPulse,
-  FileCheck
+  FileCheck,
+  FileSearch
 } from 'lucide-react';
 import { useAuraStore, auraStore } from '../../store/useAuraStore';
 
@@ -255,6 +257,7 @@ export interface EvidenceDetail {
   title: string;
   url?: string | null;
   snippet: string;
+  context?: string | null;
   confidence: number;
   trust_tier: number;
 }
@@ -344,10 +347,19 @@ export const AuditWorkbench: React.FC = () => {
   const [exportedCert, setExportedCert] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [liveProgress, setLiveProgress] = useState<AuditProgressState | null>(null);
+  const [policyCategories, setPolicyCategories] = useState<Array<{ id: string; name: string; document_count: number }>>([]);
+  const [scopeIds, setScopeIds] = useState<string[]>([]); // empty = all policies
+  useEffect(() => {
+    apiFetch('/v1/policy-categories')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => Array.isArray(list) && setPolicyCategories(list.filter((c) => c.document_count > 0)))
+      .catch(() => undefined);
+  }, []);
 
   // Interaction State
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
-  const [expandedClaimId, setExpandedClaimId] = useState<string | null>(null);
+  const [showSources, setShowSources] = useState(false);
+  const [scopeUsed, setScopeUsed] = useState<string[]>([]); // category names the last check was limited to
   const [selectedClaimDetail, setSelectedClaimDetail] = useState<ClaimItem | null>(null);
   const [overrideClaimId, setOverrideClaimId] = useState<string | null>(null);
   const [filterVerdict, setFilterVerdict] = useState<'all' | 'verified' | 'flagged' | 'contradictions'>('all');
@@ -424,7 +436,7 @@ export const AuditWorkbench: React.FC = () => {
       });
       const data = await res.json();
       setNotification({
-        message: `Indexed Ground Truth: ${data.doc_id} (${data.total_chunks} chunks stored)`,
+        message: `Policy added: ${data.doc_id} (${data.total_chunks} sections)`,
         type: 'success',
       });
     } catch {
@@ -456,6 +468,8 @@ export const AuditWorkbench: React.FC = () => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('domain', domain);
+    formData.append('category_ids', scopeIds.join(','));
+    setScopeUsed(policyCategories.filter((c) => scopeIds.includes(c.id)).map((c) => c.name));
 
     setLiveProgress(createInitialAuditProgressState());
 
@@ -595,6 +609,7 @@ export const AuditWorkbench: React.FC = () => {
   };
 
   const handleRunAudit = async () => {
+    setScopeUsed(policyCategories.filter((c) => scopeIds.includes(c.id)).map((c) => c.name));
     setLoading(true);
     setExportedCert(null);
     try {
@@ -606,6 +621,7 @@ export const AuditWorkbench: React.FC = () => {
           domain,
           document_text: docContent,
           mode: auditMode,
+          category_ids: scopeIds.length ? scopeIds : null,
         }),
       });
       const data: AuditReportData = await res.json();
@@ -767,7 +783,6 @@ export const AuditWorkbench: React.FC = () => {
 
   const handleSelectClaim = (claimId: string) => {
     setActiveClaimId(claimId);
-    setExpandedClaimId(claimId);
     const cardEl = claimCardRefs.current[claimId];
     if (cardEl) {
       cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -886,6 +901,10 @@ export const AuditWorkbench: React.FC = () => {
 
     return fragments;
   }, [auditReport, docContent, activeClaimId, isDark]);
+  if (showSources && auditReport) {
+    return <SourcesView report={auditReport} scope={scopeUsed} onBack={() => setShowSources(false)} />;
+  }
+
   return (
     <div className="flex-1 flex flex-col h-full overflow-y-auto aura-main select-text">
       <input
@@ -967,6 +986,37 @@ export const AuditWorkbench: React.FC = () => {
             </div>
 
             {/* Document Title Field */}
+            {policyCategories.length > 0 && (
+              <div className="mb-3">
+                <label className="aura-label">Check against these policy categories</label>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Policy categories to check against">
+                  <button
+                    type="button"
+                    aria-pressed={scopeIds.length === 0}
+                    onClick={() => setScopeIds([])}
+                    className="px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer"
+                    style={{ borderColor: 'var(--line)', background: scopeIds.length === 0 ? 'var(--or)' : 'var(--card)', color: scopeIds.length === 0 ? '#fff' : 'var(--ink)' }}
+                  >
+                    All policies
+                  </button>
+                  {policyCategories.map((c) => {
+                    const on = scopeIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setScopeIds(on ? scopeIds.filter((i) => i !== c.id) : [...scopeIds, c.id])}
+                        className="px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer"
+                        style={{ borderColor: 'var(--line)', background: on ? 'var(--or)' : 'var(--card)', color: on ? '#fff' : 'var(--ink)' }}
+                      >
+                        {c.name} ({c.document_count})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <label className="aura-label">Document name</label>
             <input
               type="text"
@@ -1021,16 +1071,16 @@ export const AuditWorkbench: React.FC = () => {
               </div>
             ) : (
               <textarea
-                rows={6}
+                rows={11}
                 value={docContent}
                 onChange={(e) => setDocContent(e.target.value)}
                 placeholder="Paste the text you want checked."
-                className="aura-in font-mono mt-3 resize-none leading-relaxed"
+                className="aura-in mt-3 resize-y leading-relaxed min-h-[14rem]"
               />
             )}
 
             {/* Primary Action Buttons (per aura.html: .run) */}
-            <div className="aura-run">
+            <div className="aura-run" style={{ gridTemplateColumns: '1fr' }}>
               <button
                 type="button"
                 onClick={handleRunAudit}
@@ -1064,7 +1114,7 @@ export const AuditWorkbench: React.FC = () => {
                 <ShieldCheck className="w-[22px] h-[22px]" />
                 <span>Your results</span>
               </div>
-              <img src="/assets/aura/mountains-card.jpg" alt="" className="w-full rounded-xl mt-3" />
+              <img src="/assets/aura/mountains-card.jpg" alt="" className="w-full h-32 object-cover rounded-xl mt-3" />
               {loading && liveProgress ? (
                 <AuditProgressPanel progress={liveProgress} isDark={isDark} />
               ) : loading ? (
@@ -1095,6 +1145,14 @@ export const AuditWorkbench: React.FC = () => {
                   Your results
                 </span>
                 <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowSources(true)}
+                    className="px-2.5 py-1 text-xs font-semibold rounded flex items-center gap-1 cursor-pointer transition-colors hover:opacity-90"
+                    style={{ background: 'var(--nav)', color: '#fff', border: '1px solid var(--nav)' }}
+                  >
+                    <FileSearch className="w-3 h-3" aria-hidden="true" /> View sources
+                  </button>
                   <button
                     onClick={() => handleExportCertificate('pdf')}
                     disabled={exportingPdf}
@@ -1202,7 +1260,6 @@ export const AuditWorkbench: React.FC = () => {
               {/* Claims Breakdown Stream */}
               <div className="flex flex-col gap-2.5 max-h-96 overflow-y-auto pr-1">
                 {filteredClaims.map((item, idx) => {
-                  const isExpanded = expandedClaimId === item.claim_id;
                   const isSelected = activeClaimId === item.claim_id;
                   const isOverriding = overrideClaimId === item.claim_id;
 
@@ -1242,16 +1299,6 @@ export const AuditWorkbench: React.FC = () => {
                             {verdictLabel(item.verdict)}
                           </span>
 
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedClaimId(isExpanded ? null : item.claim_id);
-                            }}
-                            className="px-1.5 py-0.5 text-[11px] text-slate-500 hover:text-navy-900 cursor-pointer flex items-center gap-0.5"
-                          >
-                            {isExpanded ? 'Hide policy source' : 'Show policy source'}
-                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                          </button>
                         </div>
                       </div>
 
@@ -1269,29 +1316,6 @@ export const AuditWorkbench: React.FC = () => {
                         What to do next: <span className="font-normal">{nextStep(item.verdict)}</span>
                       </p>
 
-                      {/* Expanded Evidence Details */}
-                      {isExpanded && item.evidence_details && item.evidence_details.length > 0 && (
-                        <div className="flex flex-col gap-1.5 pt-2 border-t border-[#dcebe5] dark:border-navy-800">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                            Policy source
-                          </span>
-                          <div className="flex flex-col gap-1.5">
-                            {item.evidence_details.map((ev, eIdx) => (
-                              <div
-                                key={eIdx}
-                                className="p-2 rounded border border-[#cfe2da] dark:border-navy-800 bg-[#ebf4f1] dark:bg-navy-950 text-[11px] flex flex-col gap-0.5"
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span className="font-bold text-navy-900 dark:text-slate-200">{ev.title}</span>
-                                </div>
-                                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-normal">
-                                  "{ev.snippet}"
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   );
                 })}

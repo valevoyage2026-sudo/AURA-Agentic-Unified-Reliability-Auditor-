@@ -17,6 +17,7 @@
   --nav: #0f3f32;
   --link: #0f3f32;
   --bad: #b42318;
+  --warn: #8a5a0a;
   --err: #c0392b;
 
   --sp-2: 2px;
@@ -45,6 +46,7 @@
   --nav: #1e7b5e;
   --link: #6fd0ae;
   --bad: #ff8a7a;
+  --warn: #f0b95a;
   --err: #c0392b;
 }
 .mount {
@@ -60,7 +62,7 @@ body {
   margin: 0;
   background-color: var(--bg);
   color: var(--txt);
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Public Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
@@ -102,14 +104,13 @@ svg.i {
   color: var(--ink);
   margin-top: 10px;
   letter-spacing: -.01em;
-  padding-left: 14px;
 }
 
 .aura-lead {
-  padding-left: 14px;
   color: var(--txt);
   font-size: 15px;
-  margin-top: 2px;
+  margin: 4px 0 22px;
+  max-width: 60ch;
 }
 
 .aura-tag {
@@ -858,7 +859,7 @@ svg.i {
 .aura-ty.on { box-shadow: inset 0 0 0 0.5px var(--nav), 0 0 0 3px rgba(99, 178, 148, 0.4); }
 
 /* --- Fresh bamboo look: serif titles, pill tag, softer cards --- */
-.aura-serif, .aura-h1 { font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: -0.01em; }
+.aura-serif, .aura-h1 { font-family: 'Newsreader', 'Source Serif 4', Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: -0.01em; }
 .aura-pill-tag { display: inline-block; background: #8bb377; color: #ffffff; font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 1; padding: 8px 16px; border-radius: 999px; }
 .dark .aura-pill-tag { background: #2d5a45; color: #dcefe6; }
 .aura-card { border-radius: 16px; }
@@ -872,3 +873,4 @@ svg.i {
 /* Keyboard focus: visible ring; file input hidden inside a label shows it on the label */
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 label:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
+

@@ -27,6 +27,8 @@ from app.schemas.schemas import (
     ReviewQueueResponse,
 )
 from app.core.config import settings
+from app.core import policy_categories
+from pydantic import BaseModel
 from app.db.session import PERSISTENT
 from app.orchestrator.graph import stream_aura_events
 from app.core.compliance_service import compliance_service
@@ -177,6 +179,7 @@ async def upload_ground_truth(
     file: UploadFile = File(...),
     domain: str = Form("academic"),
     source_trust_tier: int = Form(1),
+    category_id: Optional[str] = Form(None),
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """
@@ -186,6 +189,8 @@ async def upload_ground_truth(
     """
     contents = await read_limited(file)
     validate_upload(file.filename or "", contents)
+    if category_id and not policy_categories.exists(user.org_id, category_id):
+        raise HTTPException(status_code=422, detail="Unknown category.")
     text_content = _extract_policy_text(file.filename or "", contents)
 
     ingest_req = DocumentIngestRequest(
@@ -193,9 +198,72 @@ async def upload_ground_truth(
         domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic",
         content=text_content,
         source_trust_tier=source_trust_tier,
-        metadata={"filename": file.filename or "policy", "uploader_role": user.role, "size_bytes": str(len(contents))}
+        metadata={"filename": file.filename or "policy", "uploader_role": user.role, "size_bytes": str(len(contents)),
+                  **({"category_id": category_id} if category_id else {})}
     )
     return await policy_upload_batcher.submit(user.org_id, ingest_req)
+
+
+class CategoryBody(BaseModel):
+    name: str
+
+
+class DocumentCategoryBody(BaseModel):
+    category_id: Optional[str] = None
+
+
+def _category_names(org_id: str) -> dict:
+    try:
+        return {c["id"]: c["name"] for c in policy_categories.list_categories(org_id, {})}
+    except HTTPException:
+        return {}
+
+
+@app.get("/v1/policies")
+def list_policies(user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Read-only list of this organization's policies (for the sources page)."""
+    return compliance_service.list_policies(user.org_id, _category_names(user.org_id))
+
+
+@app.get("/v1/policies/{doc_id}")
+def get_policy(doc_id: str, user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Read-only full text of one of this organization's policies, for previewing."""
+    policy = compliance_service.get_policy(doc_id, user.org_id, _category_names(user.org_id))
+    if policy is None:
+        raise HTTPException(status_code=404, detail="Policy not found.")
+    return policy
+
+
+@app.get("/v1/policy-categories")
+def list_policy_categories(user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Categories of this organization with their document counts."""
+    return policy_categories.list_categories(user.org_id, compliance_service.category_counts(user.org_id))
+
+
+@app.post("/v1/policy-categories", status_code=201)
+def create_policy_category(body: CategoryBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    return policy_categories.create(user.org_id, body.name)
+
+
+@app.patch("/v1/policy-categories/{category_id}")
+def rename_policy_category(category_id: str, body: CategoryBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    return policy_categories.rename(user.org_id, category_id, body.name, compliance_service.category_counts(user.org_id))
+
+
+@app.delete("/v1/policy-categories/{category_id}", status_code=204)
+def delete_policy_category(category_id: str, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    policy_categories.delete(user.org_id, category_id, compliance_service.category_counts(user.org_id).get(category_id, 0))
+    return Response(status_code=204)
+
+
+@app.patch("/v1/documents/ground_truth/{doc_id}/category")
+def set_document_category(doc_id: str, body: DocumentCategoryBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    """Moves a policy into a category, or out of any category when category_id is null."""
+    if body.category_id and not policy_categories.exists(user.org_id, body.category_id):
+        raise HTTPException(status_code=422, detail="Unknown category.")
+    if not compliance_service.set_document_category(doc_id, body.category_id, user.org_id):
+        raise HTTPException(status_code=404, detail=f"Ground truth document '{doc_id}' not found.")
+    return {"doc_id": doc_id, "category_id": body.category_id}
 
 
 @app.get("/v1/documents/ground_truth/list", response_model=DocumentListResponse)
@@ -240,10 +308,17 @@ def sync_ground_truth(
 # Student & User Document Verification Endpoint (audit_documents)
 # ==============================================================================
 
+def _parse_ids(raw: str) -> Optional[list]:
+    """Comma-separated category ids from a form field; empty means every category."""
+    ids = [i.strip() for i in (raw or "").split(",") if i.strip()]
+    return ids[:50] or None
+
+
 @app.post("/v1/documents/verify_upload", response_model=ComplianceAuditReport, dependencies=[Depends(verify_limit)])
 async def verify_uploaded_document(
     file: UploadFile = File(...),
     domain: str = Form("academic"),
+    category_ids: str = Form(""),
     user: AuthenticatedUser = Depends(require_document_auditor)
 ):
     """
@@ -257,6 +332,7 @@ async def verify_uploaded_document(
         filename=file.filename or "student_document",
         domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic",
         org_id=user.org_id,
+        category_ids=_parse_ids(category_ids),
     )
 
 
@@ -264,6 +340,7 @@ async def verify_uploaded_document(
 async def verify_uploaded_document_stream(
     file: UploadFile = File(...),
     domain: str = Form("academic"),
+    category_ids: str = Form(""),
     user: AuthenticatedUser = Depends(require_document_auditor),
 ):
     """
@@ -277,6 +354,7 @@ async def verify_uploaded_document_stream(
     validate_upload(file.filename or "", contents)
     filename = file.filename or "student_document"
     resolved_domain = domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic"
+    scope = _parse_ids(category_ids)
 
     async def event_generator() -> AsyncIterator[str]:
         loop = asyncio.get_running_loop()
@@ -294,6 +372,7 @@ async def verify_uploaded_document_stream(
                     domain=resolved_domain,
                     on_claim_verified=on_claim_verified,
                     org_id=user.org_id,
+                    category_ids=scope,
                 )
                 await queue.put(("completed", report))
             except Exception as exc:

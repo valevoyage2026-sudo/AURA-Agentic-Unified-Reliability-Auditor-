@@ -137,3 +137,13 @@ class UserDB(Base):
     password_hash = Column(String(256), nullable=True)
     active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class PolicyCategoryDB(Base):
+    """A named group of policies inside one organization (e.g. "Finance", "Exams")."""
+    __tablename__ = "policy_categories"
+
+    id = Column(String(64), primary_key=True)
+    org_id = Column(String(64), index=True, nullable=False)
+    name = Column(String(80), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
