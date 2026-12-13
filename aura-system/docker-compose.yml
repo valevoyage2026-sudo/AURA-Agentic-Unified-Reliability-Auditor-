@@ -22,6 +22,7 @@ services:
       - OLLAMA_MODEL=qwen3.5:latest
       - DEFAULT_MODEL=qwen3.5:latest
       - MAX_ITERATIONS=2
+      - ALLOW_DEMO_LOGIN=${ALLOW_DEMO_LOGIN:-true}
     volumes:
       - ./backend:/app
     depends_on:
@@ -43,6 +44,7 @@ services:
       - "3006:3005"
     environment:
       - VITE_API_BASE_URL=http://localhost:8000
+      - VITE_DEMO_LOGIN=${VITE_DEMO_LOGIN:-true}
     volumes:
       - ./frontend:/app
     depends_on:

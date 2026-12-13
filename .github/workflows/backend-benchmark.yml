@@ -1,0 +1,76 @@
+name: Backend Benchmark & Release Gate
+
+on:
+  push:
+    paths:
+      - "aura-system/backend/**"
+      - ".github/workflows/backend-benchmark.yml"
+  pull_request:
+    paths:
+      - "aura-system/backend/**"
+      - ".github/workflows/backend-benchmark.yml"
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "Optional path (relative to aura-system/backend) to independent release holdout JSON"
+        required: false
+        default: ""
+
+jobs:
+  development-benchmark:
+    name: Development Benchmark & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aura-system/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run retrieval & release-gate unit tests
+        run: |
+          pytest tests/test_retrieval.py tests/test_retrieval_algorithms.py tests/test_release_benchmark.py -v
+
+      - name: Run development baseline check (44 tuned cases)
+        run: |
+          python -m benchmarks.run_benchmark --check
+
+      - name: Run earlier holdout report (20 cases, non-gating)
+        run: |
+          python -m benchmarks.run_benchmark --holdout
+
+  release-holdout-check:
+    name: Release Holdout Gate (SCOPE.md >=100 cases)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aura-system/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Enforce SCOPE.md release thresholds
+        run: |
+          if [ -n "${{ github.event.inputs.dataset }}" ]; then
+            python -m benchmarks.run_benchmark --release-check --dataset "${{ github.event.inputs.dataset }}"
+          else
+            python -m benchmarks.run_benchmark --release-check
+          fi
+

@@ -1,0 +1,37 @@
+{
+  "domain": "academic",
+  "version": 1,
+  "note": "Authoring template for the 100+ independently authored academic-policy holdout cases. Keep cases[] empty in this template; authors should copy this file, populate cases[], and submit for Day 2 >=20% second-reviewer verification.",
+  "template_contract": {
+    "corpus_revision": "7db7048",
+    "policy_sources": [
+      "aura-system/backend/data/campus_docs/*.md (4 Markdown policies)",
+      "aura-system/backend/scripts/ingest_campus_corpus.py (CAMPUS_DEMO_DOCUMENTS)"
+    ],
+    "runner_fields": ["id", "claim", "expected"],
+    "authoring_extension_fields": ["category", "policy_reference", "label_rationale"],
+    "allowed_expected_labels": [
+      "supported",
+      "contradicted",
+      "insufficient_evidence"
+    ],
+    "allowed_categories": [
+      "deadlines",
+      "eligibility",
+      "exceptions",
+      "numeric_limits",
+      "term_specific_rules",
+      "out_of_policy"
+    ],
+    "example_case_shape": {
+      "id": "ind-001",
+      "claim": "<One realistic, checkable claim with unambiguous term/date/category scope>",
+      "expected": "<supported | contradicted | insufficient_evidence>",
+      "category": "<deadlines | eligibility | exceptions | numeric_limits | term_specific_rules | out_of_policy>",
+      "policy_reference": "<Markdown file + section OR CAMPUS_DEMO_DOCUMENTS[\"<Title>\"] + section; cite both if conflicting>",
+      "label_rationale": "<1-2 sentence reason for the label, missing info for insufficient_evidence, or 'CONFLICT: ...' if sources disagree>"
+    }
+  },
+  "cases": []
+}
+

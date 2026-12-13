@@ -51,6 +51,29 @@ app = FastAPI(
 
 app.include_router(auth_router)
 
+
+@app.on_event("startup")
+def _seed_demo_accounts() -> None:
+    if settings.ENVIRONMENT.lower() == "production":
+        return
+    from app.db.session import SessionLocal
+    from app.db import crud
+    from app.core.auth import hash_password
+
+    db = SessionLocal()
+    try:
+        crud.ensure_default_org(db)
+        for role, name in (("reviewer", "Demo Reviewer"), ("user", "Demo User")):
+            email = f"{role}@demo.example"
+            existing = crud.get_user_by_email(db, email)
+            if not existing:
+                crud.create_user(db, email, name, role, "default", password_hash=hash_password("demo-not-used"))
+            elif not existing.password_hash:
+                existing.password_hash = hash_password("demo-not-used")
+                db.commit()
+    finally:
+        db.close()
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
