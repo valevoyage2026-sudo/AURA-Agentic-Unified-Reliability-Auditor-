@@ -537,6 +537,7 @@ def test_graph_excludes_expired_seasonal_edges_by_ttl():
 
     retriever = GraphRetriever(edge_ttl_days=180)
     retriever.add_relation(
+        org_id="org_a",
         subject="Spring 2024",
         relation="ADD_DROP_DEADLINE",
         obj="January 26, 2024",
@@ -545,6 +546,7 @@ def test_graph_excludes_expired_seasonal_edges_by_ttl():
         last_verified="2024-01-10T00:00:00Z",
     )
     retriever.add_relation(
+        org_id="org_a",
         subject="Spring 2026",
         relation="ADD_DROP_DEADLINE",
         obj="January 26, 2026",
@@ -554,7 +556,7 @@ def test_graph_excludes_expired_seasonal_edges_by_ttl():
     )
 
     ref_now = datetime(2026, 3, 1, tzinfo=timezone.utc)
-    results = retriever.lookup(["Spring 2024", "Spring 2026"], reference_time=ref_now)
+    results = retriever.lookup(org_id="org_a", entities=["Spring 2024", "Spring 2026"], reference_time=ref_now)
     source_ids = [ev.source_id for ev in results]
 
     assert "calendar_spring2024_expired" not in source_ids
@@ -568,6 +570,7 @@ def test_graph_academic_term_valid_until_excludes_or_downweights():
 
     retriever = GraphRetriever(edge_ttl_days=180, stale_confidence_factor=0.5)
     retriever.add_relation(
+        org_id="org_a",
         subject="Summer 2025",
         relation="WITHDRAWAL_DEADLINE",
         obj="July 15, 2025",
@@ -578,11 +581,12 @@ def test_graph_academic_term_valid_until_excludes_or_downweights():
     )
 
     ref_now = datetime(2025, 9, 1, tzinfo=timezone.utc)
-    excluded = retriever.lookup(["Summer 2025"], reference_time=ref_now)
+    excluded = retriever.lookup(org_id="org_a", entities=["Summer 2025"], reference_time=ref_now)
     assert all(ev.source_id != "calendar_summer2025_term" for ev in excluded)
 
     downweighted = retriever.lookup(
-        ["Summer 2025"],
+        org_id="org_a",
+        entities=["Summer 2025"],
         exclude_expired_seasonal=False,
         reference_time=ref_now,
     )
@@ -598,6 +602,7 @@ def test_graph_downweights_stale_evergreen_edges():
 
     retriever = GraphRetriever(edge_ttl_days=180, stale_confidence_factor=0.5)
     retriever.add_relation(
+        org_id="org_a",
         subject="CS 499",
         relation="PREREQUISITE_FOR",
         obj="CS 500",
@@ -607,7 +612,7 @@ def test_graph_downweights_stale_evergreen_edges():
     )
 
     ref_now = datetime(2026, 3, 1, tzinfo=timezone.utc)
-    results = retriever.lookup(["CS 499"], reference_time=ref_now)
+    results = retriever.lookup(org_id="org_a", entities=["CS 499"], reference_time=ref_now)
     matched = [ev for ev in results if ev.source_id == "catalog_cs499_stale"]
 
     assert len(matched) == 1

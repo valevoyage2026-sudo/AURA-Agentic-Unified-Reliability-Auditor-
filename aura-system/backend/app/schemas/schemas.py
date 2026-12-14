@@ -76,6 +76,7 @@ class EditItem(BaseModel):
 
 class AuraState(BaseModel):
     mode: Literal["audit_only"] = "audit_only"
+    org_id: str = ""  # tenant; empty means retrieval returns nothing
     original_text: str
     claims: List[Claim] = Field(default_factory=list)
     evidence: Dict[str, List[Evidence]] = Field(default_factory=dict)
@@ -129,6 +130,7 @@ class AuditReportRequest(BaseModel):
     domain: DomainProfile = Field(default="general")
     title: Optional[str] = Field(default="Untitled High-Stakes Audit Report")
     mode: Literal["audit_only"] = "audit_only"
+    category_ids: Optional[List[str]] = Field(default=None, description="Only use policies in these categories; empty = all")
 
 
 class ComplianceAuditReport(BaseModel):

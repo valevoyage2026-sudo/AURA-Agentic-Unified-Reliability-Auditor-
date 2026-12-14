@@ -24,6 +24,8 @@ _STOP = {
     "it", "that", "this", "do", "does", "by", "with", "as", "from", "can", "may", "must", "will", "has",
     "have", "had", "than", "then", "their", "its", "any", "all", "per", "who", "which", "when", "after",
     "before", "within", "under", "only", "also",
+    # Polarity words carry no topic; negation is judged separately by _ANY_NEG/_STRONG_NEG.
+    "no", "not", "never", "none", "nor", "cannot", "without",
 }
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -120,15 +122,29 @@ def compare_claim_to_segment(claim_text: str, segment: str) -> Tuple[Optional[st
     return "supported", coverage
 
 
+_CODE_RE = re.compile(r"\b[A-Z]{2,5}\s?\d{2,4}[A-Z]?\b")
+
+
+def _codes(text: str) -> List[str]:
+    """Identifier codes (e.g. 'CS 201') in order of appearance, whitespace-normalised."""
+    return [re.sub(r"\s+", "", m) for m in _CODE_RE.findall(text)]
+
+
 def assess_claim_against_evidence(claim_text: str, evidence: List[Evidence]) -> Tuple[str, List[str], str]:
     """Segment-level, evidence-bound verdict: supported | contradicted | insufficient_evidence."""
-    hits = []  # (coverage, verdict, source_id)
+    claim_codes = set(_codes(claim_text))
+    hits = []  # (coverage, verdict, source_id, subject_match)
     for ev in evidence:
         # Multi-line passages are segmented; single-line text is already a segment.
         for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
             verdict, coverage = compare_claim_to_segment(claim_text, seg)
             if verdict:
-                hits.append((coverage, verdict, ev.source_id))
+                seg_codes = _codes(seg)
+                hits.append((coverage, verdict, ev.source_id, bool(seg_codes) and seg_codes[0] in claim_codes))
+    # A passage *about* the claimed identifier outranks one that merely mentions it
+    # (e.g. CS 301's "Prerequisites: CS 201" must not decide a claim about CS 201).
+    if claim_codes and any(h[3] for h in hits):
+        hits = [h for h in hits if h[3]]
     if hits:
         # Only passages that address the claim about as well as the best one may decide the verdict;
         # a loosely related passage must not out-vote a closely matching one.

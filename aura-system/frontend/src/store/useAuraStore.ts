@@ -13,12 +13,12 @@ import {
 } from '../types/verification';
 
 import { playSound, setSoundEnabled } from '../services/soundEffects';
-import { OrgProfile, SessionData, setToken } from '../services/apiClient';
+import { OrgProfile, Role, SessionData, setToken } from '../services/apiClient';
 
 export interface UserProfile {
   name: string;
   email: string;
-  role: 'reviewer' | 'user';
+  role: Role;
   department: string;
 }
 
@@ -50,7 +50,7 @@ export interface AuraStoreState {
   executionFlow: ExecutionFlowStep[];
   sources: EvidenceSource[];
   keyClaims: KeyClaimItem[];
-  activeTab: 'AuditWorkbench' | 'OfficerPortal' | 'AgentConfig' | 'Overview' | 'KnowledgeVault' | 'Executions' | 'Agents' | 'Evidence' | 'Artifacts' | 'Logs';
+  activeTab: 'AuditWorkbench' | 'OfficerPortal' | 'AgentConfig' | 'Overview' | 'KnowledgeVault' | 'Members' | 'Executions' | 'Agents' | 'Evidence' | 'Artifacts' | 'Logs';
   adapterMode: 'simulation' | 'real';
   simulationStatus: 'idle' | 'running' | 'paused' | 'completed';
   isLeftSidebarOpen: boolean;
@@ -385,7 +385,7 @@ export const auraStore = {
       currentUser: { name: session.user.name, email: session.user.email, role, department: session.user.department },
       organization: session.organization,
       viewState: 'app',
-      activeTab: role === 'reviewer' ? 'OfficerPortal' : 'AuditWorkbench',
+      activeTab: role !== 'user' ? 'OfficerPortal' : 'AuditWorkbench',
     };
     notify();
   },

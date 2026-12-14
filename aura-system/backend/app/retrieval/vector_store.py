@@ -7,7 +7,7 @@ Enforces AGENTS.md guardrails: threshold filtering, trust-tier metadata, and gra
 import logging
 from typing import List, Optional
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
+from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, MatchValue, PayloadSchemaType
 from fastembed import TextEmbedding
 from app.schemas.schemas import Evidence
 from app.core.config import settings
@@ -76,6 +76,12 @@ class VectorRetriever:
                     vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
                 )
                 logger.info(f"Created Qdrant collection: {self.collection_name}")
+            # Tenant key: indexed so the mandatory org_id filter stays fast.
+            self.client.create_payload_index(
+                collection_name=self.collection_name,
+                field_name="org_id",
+                field_schema=PayloadSchemaType.KEYWORD,
+            )
             return True
         except Exception as e:
             logger.error(f"Error checking/creating Qdrant collection: {e}")
@@ -85,6 +91,7 @@ class VectorRetriever:
         self,
         query_vector: List[float],
         query_text: str,
+        org_id: Optional[str] = None,
         top_k: int = 5,
         min_similarity: float = 0.6,
     ) -> List[Evidence]:
@@ -95,16 +102,20 @@ class VectorRetriever:
         - Must return an explicit empty list [] (not a low-confidence hit) if no hit >= min_similarity.
         - Must attach source_trust_tier from point metadata (never inferred at query time).
         """
+        if not org_id:
+            return []  # no organization, no read: never fall back to a global search
         if not self.client:
             logger.warning("Qdrant client unavailable; returning empty evidence list")
             return []
 
+        org_filter = Filter(must=[FieldCondition(key="org_id", match=MatchValue(value=org_id))])
         try:
             from unittest.mock import MagicMock
             if hasattr(self.client, "query_points") and not isinstance(self.client, MagicMock):
                 response = self.client.query_points(
                     collection_name=self.collection_name,
                     query=query_vector,
+                    query_filter=org_filter,
                     limit=top_k,
                     score_threshold=min_similarity,
                 )
@@ -113,6 +124,7 @@ class VectorRetriever:
                 results = self.client.search(
                     collection_name=self.collection_name,
                     query_vector=query_vector,
+                    query_filter=org_filter,
                     limit=top_k,
                     score_threshold=min_similarity,
                 )
@@ -122,6 +134,8 @@ class VectorRetriever:
             evidence_list: List[Evidence] = []
             for hit in results:
                 payload = hit.payload or {}
+                if payload.get("org_id") != org_id:
+                    continue  # defence in depth: drop anything the filter should have excluded
                 trust_tier = int(payload.get("source_trust_tier", 1))
                 source_id = str(payload.get("source_id", f"vec_{hit.id}"))
                 text = str(payload.get("text", query_text))
@@ -146,6 +160,7 @@ class VectorRetriever:
     def semantic_search(
         self,
         query: str,
+        org_id: Optional[str] = None,
         top_k: int = 5,
         min_similarity: float = 0.6,
     ) -> List[Evidence]:
@@ -160,6 +175,7 @@ class VectorRetriever:
             return self.search(
                 query_vector=vector,
                 query_text=query,
+                org_id=org_id,
                 top_k=top_k,
                 min_similarity=min_similarity,
             )

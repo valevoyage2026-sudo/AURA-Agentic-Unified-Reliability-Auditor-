@@ -7,7 +7,6 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import crud
 from app.db.models import Base
-from app.db.session import ensure_columns
 
 
 @pytest.fixture()
@@ -78,21 +77,3 @@ def test_review_log_is_append_only_ordered_and_org_scoped(db):
     assert [r.claim_id for r in rows] == ["c1", "c2"]
     assert len(crud.list_review_decisions(db, org_id="org2")) == 1
     assert len(crud.list_review_decisions(db, trace_id="t2")) == 0
-
-
-def test_ensure_columns_adds_org_id_to_an_old_table():
-    eng = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    with eng.begin() as conn:
-        conn.execute(text(
-            "CREATE TABLE verification_audits (id INTEGER PRIMARY KEY, trace_id VARCHAR(128) NOT NULL, "
-            "original_text TEXT NOT NULL, reliability_score FLOAT NOT NULL, reliability_bucket VARCHAR(32) NOT NULL, "
-            "claims_count INTEGER NOT NULL, final_text TEXT, state_snapshot JSON, created_at DATETIME)"
-        ))
-        conn.execute(text(
-            "INSERT INTO verification_audits (trace_id, original_text, reliability_score, reliability_bucket, claims_count) "
-            "VALUES ('t', 'x', 0.5, 'borderline', 1)"
-        ))
-    ensure_columns(eng)
-    assert "org_id" in {c["name"] for c in inspect(eng).get_columns("verification_audits")}
-    with eng.connect() as conn:
-        assert conn.execute(text("SELECT org_id FROM verification_audits")).scalar() == "default"

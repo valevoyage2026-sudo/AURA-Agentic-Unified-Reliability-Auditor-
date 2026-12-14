@@ -25,6 +25,7 @@ def test_vector_retriever_empty_list_when_below_threshold():
     results = retriever.search(
         query_vector=[0.1] * 384,
         query_text="nonexistent concept",
+        org_id="org_a",
         min_similarity=0.85,
     )
 
@@ -40,6 +41,7 @@ def test_vector_retriever_source_trust_tier_attachment():
     mock_hit.id = "p1"
     mock_hit.score = 0.91
     mock_hit.payload = {
+        "org_id": "org_a",
         "source_id": "doc_curated_01",
         "text": "Valid factual statement",
         "source_trust_tier": 1,
@@ -55,6 +57,7 @@ def test_vector_retriever_source_trust_tier_attachment():
     results = retriever.search(
         query_vector=[0.1] * 384,
         query_text="Valid statement",
+        org_id="org_a",
         min_similarity=0.6,
     )
 
@@ -71,25 +74,13 @@ def test_graph_retriever_edge_last_verified():
     """
     Guardrail Test: Graph queries must include last_verified on every edge used.
     """
-    mock_session = MagicMock()
-    mock_record = {
-        "subject": "AURA",
-        "relation": "USES",
-        "object": "LangGraph",
-        "last_verified": "2026-09-09T12:00:00Z",
-        "confidence": 0.95,
-        "source_trust_tier": 1,
-        "source_id": "edge_001",
-    }
-    mock_session.run.return_value = [mock_record]
-
-    mock_driver = MagicMock()
-    mock_driver.session.return_value.__enter__.return_value = mock_session
-
     retriever = GraphRetriever()
-    retriever._driver = mock_driver
+    retriever.add_relation(
+        org_id="org_a", subject="AURA", relation="USES", obj="LangGraph",
+        confidence=0.95, source_id="edge_001", last_verified="2026-09-09T12:00:00Z",
+    )
 
-    results = retriever.lookup(entities=["AURA"])
+    results = retriever.lookup(entities=["AURA"], org_id="org_a")
 
     assert len(results) == 1
     evidence = results[0]
@@ -122,6 +113,7 @@ def test_hybrid_retriever_unreachable_store_fallback():
 
     res = hybrid.retrieve(
         query_text="AURA architecture",
+        org_id="org_a",
         query_vector=[0.1] * 384,
         entities=["AURA"],
     )

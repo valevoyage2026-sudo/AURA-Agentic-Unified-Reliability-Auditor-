@@ -3,7 +3,7 @@ import uuid
 from typing import Optional, AsyncIterator
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from app.schemas.schemas import (
     AuraState,
     DocumentIngestRequest,
@@ -27,9 +27,14 @@ from app.schemas.schemas import (
     ReviewQueueResponse,
 )
 from app.core.config import settings
+from app.core import policy_categories
+from pydantic import BaseModel
 from app.db.session import PERSISTENT
 from app.orchestrator.graph import stream_aura_events
 from app.core.compliance_service import compliance_service
+from app.core.upload_guard import UploadRejected, validate_upload, read_limited
+from app.core.upload_batcher import UploadBatcher
+from app.core.rate_limit import verify_limit, upload_limit
 from app.core.auth import (
     require_knowledge_admin,
     require_document_auditor,
@@ -73,6 +78,15 @@ def _seed_demo_accounts() -> None:
                 db.commit()
     finally:
         db.close()
+
+
+# Policy uploads that arrive close together are ingested as one batch.
+policy_upload_batcher = UploadBatcher(compliance_service.ingest_documents)
+
+
+@app.exception_handler(UploadRejected)
+async def _upload_rejected(_request, exc: UploadRejected):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 app.add_middleware(
     CORSMiddleware,
@@ -131,14 +145,14 @@ async def upload_file(
 @app.get("/v1/config/pipeline", response_model=PipelineConfig)
 def get_pipeline_config(user: AuthenticatedUser = Depends(require_knowledge_admin)):
     """Gets configuration for every agent in the AURA pipeline."""
-    return compliance_service.get_pipeline_config()
+    return compliance_service.get_pipeline_config(org_id=user.org_id)
 
 @app.post("/v1/config/pipeline", response_model=PipelineConfig)
 def update_pipeline_config(config: PipelineConfig, user: AuthenticatedUser = Depends(require_knowledge_admin)):
     """Updates configuration settings for every agent in the AURA pipeline."""
-    return compliance_service.update_pipeline_config(config)
+    return compliance_service.update_pipeline_config(config, org_id=user.org_id)
 
-@app.post("/v1/audit/report", response_model=ComplianceAuditReport)
+@app.post("/v1/audit/report", response_model=ComplianceAuditReport, dependencies=[Depends(verify_limit)])
 def generate_audit_report(req: AuditReportRequest, user: AuthenticatedUser = Depends(require_document_auditor)):
     """Audits a document against the signed-in organization's policies."""
     return compliance_service.audit_report(req, org_id=user.org_id)
@@ -170,31 +184,110 @@ def _export(req: AuditExportRequest, user: AuthenticatedUser):
 # Ground-Truth Administration Endpoints (Officer Only - manage_knowledge_base)
 # ==============================================================================
 
-@app.post("/v1/documents/ground_truth/upload", response_model=DocumentIngestResponse)
+def _extract_policy_text(filename: str, data: bytes) -> str:
+    """Readable text of an already-validated upload (PDFs are parsed, everything else is UTF-8 text)."""
+    if filename.lower().endswith(".pdf"):
+        try:
+            import io, pypdf
+            text = "\n\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(data)).pages).strip()
+        except Exception:
+            text = ""
+        if not text:
+            raise UploadRejected("No readable text could be extracted from this PDF.", 422)
+        return text
+    return data.decode("utf-8", errors="replace")
+
+
+@app.post("/v1/documents/ground_truth/upload", response_model=DocumentIngestResponse, dependencies=[Depends(upload_limit)])
 async def upload_ground_truth(
     file: UploadFile = File(...),
     domain: str = Form("academic"),
     source_trust_tier: int = Form(1),
+    category_id: Optional[str] = Form(None),
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """
     Officer-only endpoint: Ingests an official university policy document into authoritative ground truth.
-    Chunks, embeds, and indexes into Qdrant & Knowledge Vault.
+    Only PDF, TXT, MD, CSV and JSON files are accepted. Files uploaded together are ingested as one batch:
+    the request waits a few seconds for more files from the same organization before ingesting.
     """
-    contents = await file.read()
-    try:
-        text_content = contents.decode("utf-8", errors="ignore")
-    except Exception:
-        text_content = f"Binary resource file: {file.filename} (Size: {len(contents)} bytes)"
+    contents = await read_limited(file)
+    validate_upload(file.filename or "", contents)
+    if category_id and not policy_categories.exists(user.org_id, category_id):
+        raise HTTPException(status_code=422, detail="Unknown category.")
+    text_content = _extract_policy_text(file.filename or "", contents)
 
     ingest_req = DocumentIngestRequest(
         title=file.filename or "Official Campus Policy",
         domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic",
         content=text_content,
         source_trust_tier=source_trust_tier,
-        metadata={"filename": file.filename or "policy", "uploader_role": user.role, "size_bytes": str(len(contents))}
+        metadata={"filename": file.filename or "policy", "uploader_role": user.role, "size_bytes": str(len(contents)),
+                  **({"category_id": category_id} if category_id else {})}
     )
-    return compliance_service.ingest_document(ingest_req, org_id=user.org_id)
+    return await policy_upload_batcher.submit(user.org_id, ingest_req)
+
+
+class CategoryBody(BaseModel):
+    name: str
+
+
+class DocumentCategoryBody(BaseModel):
+    category_id: Optional[str] = None
+
+
+def _category_names(org_id: str) -> dict:
+    try:
+        return {c["id"]: c["name"] for c in policy_categories.list_categories(org_id, {})}
+    except HTTPException:
+        return {}
+
+
+@app.get("/v1/policies")
+def list_policies(user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Read-only list of this organization's policies (for the sources page)."""
+    return compliance_service.list_policies(user.org_id, _category_names(user.org_id))
+
+
+@app.get("/v1/policies/{doc_id}")
+def get_policy(doc_id: str, user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Read-only full text of one of this organization's policies, for previewing."""
+    policy = compliance_service.get_policy(doc_id, user.org_id, _category_names(user.org_id))
+    if policy is None:
+        raise HTTPException(status_code=404, detail="Policy not found.")
+    return policy
+
+
+@app.get("/v1/policy-categories")
+def list_policy_categories(user: AuthenticatedUser = Depends(require_document_auditor)):
+    """Categories of this organization with their document counts."""
+    return policy_categories.list_categories(user.org_id, compliance_service.category_counts(user.org_id))
+
+
+@app.post("/v1/policy-categories", status_code=201)
+def create_policy_category(body: CategoryBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    return policy_categories.create(user.org_id, body.name)
+
+
+@app.patch("/v1/policy-categories/{category_id}")
+def rename_policy_category(category_id: str, body: CategoryBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    return policy_categories.rename(user.org_id, category_id, body.name, compliance_service.category_counts(user.org_id))
+
+
+@app.delete("/v1/policy-categories/{category_id}", status_code=204)
+def delete_policy_category(category_id: str, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    policy_categories.delete(user.org_id, category_id, compliance_service.category_counts(user.org_id).get(category_id, 0))
+    return Response(status_code=204)
+
+
+@app.patch("/v1/documents/ground_truth/{doc_id}/category")
+def set_document_category(doc_id: str, body: DocumentCategoryBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    """Moves a policy into a category, or out of any category when category_id is null."""
+    if body.category_id and not policy_categories.exists(user.org_id, body.category_id):
+        raise HTTPException(status_code=422, detail="Unknown category.")
+    if not compliance_service.set_document_category(doc_id, body.category_id, user.org_id):
+        raise HTTPException(status_code=404, detail=f"Ground truth document '{doc_id}' not found.")
+    return {"doc_id": doc_id, "category_id": body.category_id}
 
 
 @app.get("/v1/documents/ground_truth/list", response_model=DocumentListResponse)
@@ -239,29 +332,39 @@ def sync_ground_truth(
 # Student & User Document Verification Endpoint (audit_documents)
 # ==============================================================================
 
-@app.post("/v1/documents/verify_upload", response_model=ComplianceAuditReport)
+def _parse_ids(raw: str) -> Optional[list]:
+    """Comma-separated category ids from a form field; empty means every category."""
+    ids = [i.strip() for i in (raw or "").split(",") if i.strip()]
+    return ids[:50] or None
+
+
+@app.post("/v1/documents/verify_upload", response_model=ComplianceAuditReport, dependencies=[Depends(verify_limit)])
 async def verify_uploaded_document(
     file: UploadFile = File(...),
     domain: str = Form("academic"),
+    category_ids: str = Form(""),
     user: AuthenticatedUser = Depends(require_document_auditor)
 ):
     """
     Student / User endpoint: Parses an uploaded document and audits its claims against authoritative ground truth.
     CRITICAL INVARIANT: The submitted document is NEVER indexed or persisted as ground truth.
     """
-    contents = await file.read()
+    contents = await read_limited(file)
+    validate_upload(file.filename or "", contents)
     return compliance_service.verify_uploaded_document(
         file_bytes=contents,
         filename=file.filename or "student_document",
         domain=domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic",
         org_id=user.org_id,
+        category_ids=_parse_ids(category_ids),
     )
 
 
-@app.post("/v1/documents/verify_upload/stream")
+@app.post("/v1/documents/verify_upload/stream", dependencies=[Depends(verify_limit)])
 async def verify_uploaded_document_stream(
     file: UploadFile = File(...),
     domain: str = Form("academic"),
+    category_ids: str = Form(""),
     user: AuthenticatedUser = Depends(require_document_auditor),
 ):
     """
@@ -271,9 +374,11 @@ async def verify_uploaded_document_stream(
     """
     import asyncio
 
-    contents = await file.read()
+    contents = await read_limited(file)
+    validate_upload(file.filename or "", contents)
     filename = file.filename or "student_document"
     resolved_domain = domain if domain in ("financial", "academic", "legal", "healthcare", "regulatory") else "academic"
+    scope = _parse_ids(category_ids)
 
     async def event_generator() -> AsyncIterator[str]:
         loop = asyncio.get_running_loop()
@@ -291,6 +396,7 @@ async def verify_uploaded_document_stream(
                     domain=resolved_domain,
                     on_claim_verified=on_claim_verified,
                     org_id=user.org_id,
+                    category_ids=scope,
                 )
                 await queue.put(("completed", report))
             except Exception as exc:
@@ -355,7 +461,7 @@ def get_campus_metrics(
     return compliance_service.get_campus_metrics(org_id=user.org_id)
 
 
-@app.post("/v1/verify/stream")
+@app.post("/v1/verify/stream", dependencies=[Depends(verify_limit)])
 async def stream_verify(req: VerifyRequest, user: AuthenticatedUser = Depends(require_document_auditor)):
     """
     Asynchronous Server-Sent Events (SSE) endpoint streaming live AURA pipeline
@@ -371,6 +477,7 @@ async def stream_verify(req: VerifyRequest, user: AuthenticatedUser = Depends(re
     initial_state = AuraState(
         mode=req.mode,
         original_text=req.text,
+        org_id=user.org_id,
         max_iterations=settings.MAX_ITERATIONS,
         trace_id=trace_id,
     )

@@ -91,6 +91,7 @@ def save_verification_audit(
 
     audit_rec = VerificationAudit(
         trace_id=state.trace_id,
+        org_id=state.org_id or DEFAULT_ORG_ID,
         original_text=state.original_text,
         reliability_score=score,
         reliability_bucket=bucket,
@@ -108,12 +109,23 @@ def save_verification_audit(
     return audit_rec
 
 
-def get_audit_by_trace_id(db: Session, trace_id: str) -> Dict[str, Any]:
+def get_audit_by_trace_id(db: Session, trace_id: str, org_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Retrieves complete trace audit logs and audit record by trace_id.
+    When org_id is given the trace is returned only if that organization owns it (fail closed:
+    a trace with no recorded owner is not returned).
     """
     logs = db.query(AuditLog).filter(AuditLog.trace_id == trace_id).order_by(AuditLog.id.asc()).all()
     audit_rec = db.query(VerificationAudit).filter(VerificationAudit.trace_id == trace_id).first()
+    if org_id is not None:
+        owned = (audit_rec is not None and audit_rec.org_id == org_id) or any(
+            (log.payload or {}).get("org_id") == org_id for log in logs
+        )
+        foreign = (audit_rec is not None and audit_rec.org_id != org_id) or any(
+            (log.payload or {}).get("org_id") not in (None, org_id) for log in logs
+        )
+        if not owned or foreign:
+            logs, audit_rec = [], None
 
     return {
         "trace_id": trace_id,
@@ -234,7 +246,7 @@ def list_review_decisions(
 # --- Organizations and users -----------------------------------------------------
 
 POLICY_PACKS = {"registrar"}
-USER_ROLES = {"user", "reviewer"}
+USER_ROLES = {"user", "reviewer", "admin"}
 _ORG_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
 
 
@@ -263,6 +275,19 @@ def create_organization(
     db.commit()
     db.refresh(org)
     return org
+
+
+def set_org_accent(db: Session, org: OrganizationDB, accent_color: Optional[str]) -> OrganizationDB:
+    org.accent_color = accent_color
+    db.commit()
+    db.refresh(org)
+    return org
+
+
+def set_org_logo(db: Session, org: OrganizationDB, mime: Optional[str], data: Optional[bytes]) -> None:
+    org.logo_mime = mime
+    org.logo_data = data
+    db.commit()
 
 
 def get_organization(db: Session, org_id: str) -> Optional[OrganizationDB]:
@@ -295,7 +320,7 @@ def create_user(
     if "@" not in email:
         raise ValueError("a valid email is required")
     if role not in USER_ROLES:
-        raise ValueError("role must be 'user' or 'reviewer'")
+        raise ValueError("role must be 'user', 'reviewer' or 'admin'")
     org = db.get(OrganizationDB, org_id)
     if not org or not org.active:
         raise ValueError(f"organization '{org_id}' does not exist or is inactive")
@@ -317,3 +342,23 @@ def get_user_by_email(db: Session, email: str) -> Optional[UserDB]:
 
 def list_users(db: Session, org_id: str) -> List[UserDB]:
     return db.query(UserDB).filter(UserDB.org_id == org_id).order_by(UserDB.id.asc()).all()
+
+
+def get_user_in_org(db: Session, user_id: int, org_id: str) -> Optional[UserDB]:
+    return db.query(UserDB).filter(UserDB.id == user_id, UserDB.org_id == org_id).first()
+
+
+def count_active_admins(db: Session, org_id: str) -> int:
+    return db.query(UserDB).filter(UserDB.org_id == org_id, UserDB.role == "admin", UserDB.active.is_(True)).count()
+
+
+def set_user_active(db: Session, user: UserDB, active: bool) -> UserDB:
+    user.active = active
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def set_user_password(db: Session, user: UserDB, password_hash: str) -> None:
+    user.password_hash = password_hash
+    db.commit()

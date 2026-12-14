@@ -21,7 +21,7 @@ def test_semantic_search_threshold_filtering():
     mock_hit1 = MagicMock()
     mock_hit1.id = "1"
     mock_hit1.score = 0.85
-    mock_hit1.payload = {"source_id": "s1", "text": "High similarity evidence", "source_trust_tier": 1}
+    mock_hit1.payload = {"org_id": "org_a", "source_id": "s1", "text": "High similarity evidence", "source_trust_tier": 1}
 
     mock_qdrant = MagicMock()
     mock_qdrant.search.return_value = [mock_hit1]
@@ -30,7 +30,7 @@ def test_semantic_search_threshold_filtering():
     retriever._client = mock_qdrant
     retriever.embed_text = MagicMock(return_value=[0.1] * 384)
 
-    results = retriever.semantic_search("high similarity query", min_similarity=0.8)
+    results = retriever.semantic_search("high similarity query", org_id="org_a", min_similarity=0.8)
 
     assert len(results) == 1
     assert results[0].confidence == 0.85
@@ -41,30 +41,17 @@ def test_graph_lookup_with_relation_type():
     """
     Test that GraphRetriever.graph_lookup accepts relation_type parameter and parses edges.
     """
-    mock_session = MagicMock()
-    mock_record = {
-        "subject": "AURA",
-        "relation": "USES",
-        "object": "LangGraph",
-        "last_verified": "2026-09-13T00:00:00Z",
-        "confidence": 0.95,
-        "source_trust_tier": 1,
-        "source_id": "g_001",
-    }
-    mock_session.run.return_value = [mock_record]
-
-    mock_driver = MagicMock()
-    mock_driver.session.return_value.__enter__.return_value = mock_session
-
     retriever = GraphRetriever()
-    retriever._driver = mock_driver
+    retriever.add_relation(
+        org_id="org_a", subject="AURA", relation="USES", obj="LangGraph",
+        confidence=0.95, source_id="g_001", last_verified="2026-09-13T00:00:00Z",
+    )
 
-    results = retriever.graph_lookup(entities=["AURA"], relation_type="USES")
+    results = retriever.graph_lookup(entities=["AURA"], org_id="org_a", relation_type="USES")
 
     assert len(results) == 1
     assert results[0].text == "(AURA) -[USES]-> (LangGraph)"
     assert results[0].last_verified == "2026-09-13T00:00:00Z"
-    mock_session.run.assert_called_once()
 
 
 def test_apply_trust_weighting_multipliers():
@@ -119,8 +106,8 @@ def test_hybrid_retriever_auto_entity_resolution():
 
     hybrid = HybridRetriever(vector_retriever=mock_vec, graph_retriever=mock_graph)
 
-    res = hybrid.retrieve(query_text="AURA architecture uses LangGraph")
+    res = hybrid.retrieve(query_text="AURA architecture uses LangGraph", org_id="org_a")
 
     assert "AURA" in res["entities_resolved"]
     assert "LangGraph" in res["entities_resolved"]
-    mock_graph.graph_lookup.assert_called_once_with(entities=res["entities_resolved"])
+    mock_graph.graph_lookup.assert_called_once_with(entities=res["entities_resolved"], org_id="org_a")

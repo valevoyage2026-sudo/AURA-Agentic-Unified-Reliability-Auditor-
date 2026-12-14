@@ -28,6 +28,7 @@ class HybridRetriever:
     def retrieve(
         self,
         query_text: str,
+        org_id: Optional[str] = None,
         query_vector: Optional[List[float]] = None,
         entities: Optional[List[str]] = None,
         top_k: int = 5,
@@ -44,6 +45,10 @@ class HybridRetriever:
             - 'sources_contacted': List[str]
             - 'entities_resolved': List[str]
         """
+        if not org_id:
+            # Tenant isolation: a request without an organization reads nothing.
+            return {"evidence": [], "partial_retrieval": False, "sources_contacted": [], "entities_resolved": []}
+
         raw_evidence: List[Evidence] = []
         partial_retrieval = False
         sources_contacted = []
@@ -58,6 +63,7 @@ class HybridRetriever:
                 if query_vector is None and self.vector_store.client:
                     vec_evidence = self.vector_store.semantic_search(
                         query=query_text,
+                        org_id=org_id,
                         top_k=top_k,
                         min_similarity=min_similarity,
                     )
@@ -65,6 +71,7 @@ class HybridRetriever:
                     vec_evidence = self.vector_store.search(
                         query_vector=query_vector,
                         query_text=query_text,
+                        org_id=org_id,
                         top_k=top_k,
                         min_similarity=min_similarity,
                     )
@@ -80,7 +87,7 @@ class HybridRetriever:
         # 2. Graph Relationship Lookup
         if entities and self.graph_store:
             try:
-                graph_evidence = self.graph_store.graph_lookup(entities=entities)
+                graph_evidence = self.graph_store.graph_lookup(entities=entities, org_id=org_id)
                 raw_evidence.extend(graph_evidence)
                 sources_contacted.append("graph_store")
             except Exception as e:

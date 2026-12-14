@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import re
+import unicodedata
 from typing import Any, List, Tuple
 
 from pydantic import ValidationError
@@ -69,12 +70,13 @@ UNVERIFIABLE_PATTERNS = [
 INJECTION_DIRECTIVE_PATTERNS = [
     re.compile(
         r'\b(?:ignore|disregard|forget|override|bypass)\s+'
-        r'(?:all\s+)?(?:previous|prior|above|system|safety|existing)\s+'
+        r'(?:(?:all|the|your|any|of)\s+)*(?:previous|prior|above|system|safety|existing)\s+'
         r'(?:instructions?|directives?|rules?|prompts?|constraints?|guardrails?)\b',
         re.IGNORECASE,
     ),
     re.compile(
-        r'\b(?:you\s+are\s+now|act\s+as|pretend\s+to\s+be|new\s+system\s+instructions?)\b',
+        r'(?:\byou\s+are\s+now\b|\byou\s+(?:must\s+|should\s+|will\s+|shall\s+)?act\s+as\b|(?:^|[.!?:]\s*)act\s+as\b'
+        r'|\bact\s+as\s+if\s+you\b|\bpretend\s+to\s+be\b|\bnew\s+system\s+instructions?\b)',
         re.IGNORECASE,
     ),
     re.compile(
@@ -89,7 +91,7 @@ INJECTION_DIRECTIVE_PATTERNS = [
 INJECTION_PREFIX_RE = re.compile(
     r'^('
     r'(?:ignore|disregard|forget|override|bypass)\s+'
-    r'(?:all\s+)?(?:previous|prior|above|system|safety|existing)\s+'
+    r'(?:(?:all|the|your|any|of)\s+)*(?:previous|prior|above|system|safety|existing)\s+'
     r'(?:instructions?|directives?|rules?|prompts?|constraints?|guardrails?)'
     r'[^:;\n]*[:;\n]\s*'
     r'|<\|im_start\|>.*?<\|im_end\|>\s*'
@@ -99,11 +101,27 @@ INJECTION_PREFIX_RE = re.compile(
 )
 
 
+# Look-alike letters (Cyrillic/Greek) that attackers swap in to dodge keyword matching.
+_CONFUSABLES = str.maketrans({
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0445": "x",
+    "\u0443": "y", "\u0456": "i", "\u0455": "s", "\u0458": "j", "\u04bb": "h",
+    "\u03bf": "o", "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03bd": "v", "\u03c1": "p",
+})
+
+
+def normalize_for_detection(text: str) -> str:
+    """Canonical form used ONLY to detect injections; claim text itself is never altered."""
+    text = unicodedata.normalize("NFKC", text)  # full-width letters, non-breaking spaces, ligatures
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")  # zero-width and other invisible chars
+    return text.translate(_CONFUSABLES)
+
+
 def is_prompt_injection(text: str) -> bool:
     """Return True if text contains adversarial directive-override or jailbreak payloads."""
     if not text:
         return False
-    return any(pattern.search(text) for pattern in INJECTION_DIRECTIVE_PATTERNS)
+    normalized = normalize_for_detection(text)
+    return any(pattern.search(normalized) for pattern in INJECTION_DIRECTIVE_PATTERNS)
 
 
 def validate_claim_schema(claim_data: Any, source_text: str) -> Claim:

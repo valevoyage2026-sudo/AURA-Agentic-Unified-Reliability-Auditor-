@@ -5,6 +5,7 @@ cryptographic audit trail hash generation, and compliance certificate exporting.
 """
 
 import hashlib
+import json
 import uuid
 import urllib.parse
 from datetime import datetime, timezone
@@ -33,7 +34,7 @@ from app.schemas.schemas import (
     VerificationResult,
     ReliabilityReport
 )
-from app.graph.planner import decompose_claims
+from app.graph.planner import decompose_claims, is_prompt_injection
 from app.agents.fact_agent import FactVerificationAgent
 from app.agents.citation_agent import CitationVerificationAgent
 from app.agents.logic_agent import ContradictionAgent
@@ -61,7 +62,7 @@ COMPLIANCE_AUDIT_STORE: Dict[str, ComplianceAuditReport] = {}
 INGESTED_DOCUMENTS_STORE: Dict[str, Dict[str, Any]] = {}
 
 # Global active agent pipeline configuration instance
-CURRENT_PIPELINE_CONFIG = PipelineConfig()
+PIPELINE_CONFIGS: Dict[str, PipelineConfig] = {}  # one configuration per organization
 
 
 def _scoped_doc_id(base_id: str, org_id: str) -> str:
@@ -74,27 +75,9 @@ def _org_documents(org_id: str) -> Dict[str, Dict[str, Any]]:
     return {k: d for k, d in INGESTED_DOCUMENTS_STORE.items() if d.get("org_id", DEFAULT_ORG_ID) == org_id}
 
 
-def _seed_university_demo_corpus(org_id: str = DEFAULT_ORG_ID):
-    """Seeds the sample (registrar) policies into one organization's knowledge store."""
+def _load_campus_docs(org_id: str = DEFAULT_ORG_ID):
+    """Loads user-dropped .md/.txt files from data/campus_docs into one organization's policy library."""
     from pathlib import Path
-    from scripts.ingest_campus_corpus import CAMPUS_DEMO_DOCUMENTS
-    for doc in CAMPUS_DEMO_DOCUMENTS:
-        doc_hash = hashlib.sha256(f"{doc['title']}:{doc['content'][:80]}".encode('utf-8')).hexdigest()[:12]
-        doc_id = _scoped_doc_id(f"doc_{doc['domain']}_{doc_hash}", org_id)
-        raw_chunks = [p.strip() for p in doc["content"].split('\n\n') if p.strip()] or [doc["content"].strip()]
-        INGESTED_DOCUMENTS_STORE[doc_id] = {
-            "doc_id": doc_id,
-            "org_id": org_id,
-            "title": doc["title"],
-            "domain": doc["domain"],
-            "content": doc["content"],
-            "chunks": raw_chunks,
-            "source_trust_tier": doc.get("source_trust_tier", 1),
-            "metadata": {"source": "university_ground_truth_seed"},
-            "timestamp": datetime.now(timezone.utc).isoformat()
-        }
-
-    # Also automatically scan the backend data/campus_docs directory for user-dropped files
     try:
         campus_dir = Path(__file__).resolve().parent.parent.parent / "data" / "campus_docs"
         if campus_dir.is_dir():
@@ -119,10 +102,60 @@ def _seed_university_demo_corpus(org_id: str = DEFAULT_ORG_ID):
     except Exception:
         pass
 
-try:
-    _seed_university_demo_corpus()
-except Exception:
-    pass
+def load_state_from_db() -> Dict[str, int]:
+    """
+    Restores policies and audit reports from the audit store into the in-memory caches,
+    so a restart does not lose them. The review queue is derived from the reports and the
+    persisted reviewer decisions, so it is restored too. No-op on the in-memory SQLite fallback.
+    """
+    from app.db.session import PERSISTENT
+    loaded = {"policies": 0, "reports": 0}
+    if not PERSISTENT or SessionLocal is None:
+        return loaded
+    db = SessionLocal()
+    try:
+        for row in db.query(IngestedDocumentDB).all():
+            INGESTED_DOCUMENTS_STORE[row.doc_id] = {
+                "doc_id": row.doc_id,
+                "org_id": row.org_id,
+                "title": row.title,
+                "domain": row.domain,
+                "content": row.content,
+                "chunks": row.chunks,
+                "source_trust_tier": row.source_trust_tier,
+                "metadata": row.metadata_json or {},
+                "timestamp": row.timestamp,
+            }
+            loaded["policies"] += 1
+        for row in db.query(ComplianceAuditReportDB).all():
+            org_docs = _org_documents(row.org_id)
+            versions = row.policy_versions or {}
+            COMPLIANCE_AUDIT_STORE[row.trace_id] = ComplianceAuditReport(
+                trace_id=row.trace_id,
+                document_title=row.document_title,
+                domain=row.domain,
+                overall_score=row.overall_score,
+                bucket=row.bucket,
+                total_claims=row.total_claims,
+                reliable_claims_count=row.reliable_claims_count,
+                borderline_claims_count=row.borderline_claims_count,
+                unreliable_claims_count=row.unreliable_claims_count,
+                claims_breakdown=row.claims_breakdown,
+                audit_hash=row.audit_hash,
+                timestamp=row.timestamp,
+                org_id=row.org_id,
+                policy_versions=versions,
+                referenced_documents=ComplianceAuditService._referenced_documents(
+                    row.claims_breakdown, org_docs, versions),
+            )
+            loaded["reports"] += 1
+    except Exception as err:
+        logger.warning(f"Could not restore state from the audit store: {err}")
+    finally:
+        db.close()
+    logger.info(f"Restored {loaded['policies']} policies and {loaded['reports']} reports from the audit store.")
+    return loaded
+
 
 
 
@@ -133,15 +166,14 @@ class ComplianceAuditService:
     domain profile application, and cryptographic compliance audit export.
     """
 
-    def get_pipeline_config(self) -> PipelineConfig:
-        """Returns active pipeline configuration for all agents."""
-        return CURRENT_PIPELINE_CONFIG
+    def get_pipeline_config(self, org_id: str) -> PipelineConfig:
+        """Returns one organization's pipeline configuration (defaults if it never set one)."""
+        return PIPELINE_CONFIGS.get(org_id) or PipelineConfig()
 
-    def update_pipeline_config(self, config: PipelineConfig) -> PipelineConfig:
-        """Updates active pipeline configuration for all agents."""
-        global CURRENT_PIPELINE_CONFIG
-        CURRENT_PIPELINE_CONFIG = config
-        return CURRENT_PIPELINE_CONFIG
+    def update_pipeline_config(self, config: PipelineConfig, org_id: str) -> PipelineConfig:
+        """Updates one organization's pipeline configuration; other organizations are unaffected."""
+        PIPELINE_CONFIGS[org_id] = config
+        return config
 
     def ingest_link(self, request: LinkIngestRequest, org_id: str = DEFAULT_ORG_ID) -> DocumentIngestResponse:
         """Ingests external URL or regulatory reference link into knowledge repository."""
@@ -241,6 +273,17 @@ class ComplianceAuditService:
             version=version,
         )
 
+    def ingest_documents(self, requests: List[DocumentIngestRequest], org_id: str = DEFAULT_ORG_ID) -> List[Any]:
+        """Ingests several documents as one unit. Returns a result or an Exception per request, in order."""
+        results: List[Any] = []
+        for req in requests:
+            try:
+                results.append(self.ingest_document(req, org_id=org_id))
+            except Exception as err:
+                logger.warning(f"Batch ingest failed for '{req.title}': {err}")
+                results.append(err)
+        return results
+
     def _log_event(self, trace_id: str, org_id: str, event_type: str, payload: Optional[Dict[str, Any]] = None) -> None:
         """Persists a pipeline transition so a crashed run leaves a recoverable trace."""
         if SessionLocal is None:
@@ -296,6 +339,46 @@ class ComplianceAuditService:
             logger.warning(f"Could not read policy versions: {err}")
             return {}
 
+    def find_policy_evidence(self, claim_text: str, org_id: str, domain: Optional[str] = None, limit: int = 3,
+                             category_ids: Optional[List[str]] = None) -> List[Evidence]:
+        """
+        Best-matching passages from ONE organization's policy library for a claim.
+        An empty org_id reads nothing. `domain` limits matching to that domain plus "general".
+        """
+        if not org_id:
+            return []
+        claim_terms = content_terms(claim_text)
+        if not claim_terms:
+            return []
+        claim_vals = extract_values(claim_text)
+        scored: List[tuple] = []
+        for doc_id, doc in _org_documents(org_id).items():
+            if domain and doc["domain"] not in (domain, "general"):
+                continue
+            if category_ids and (doc.get("metadata") or {}).get("category_id") not in category_ids:
+                continue
+            for chunk in doc["chunks"]:
+                for seg in split_segments(chunk):
+                    if is_prompt_injection(seg):
+                        continue  # a stored passage that carries directives is never served as evidence
+                    score = len(claim_terms & content_terms(seg)) / len(claim_terms)
+                    if score >= MIN_COVERAGE:
+                        # Rank passages whose identifiers/values match the claim first.
+                        val_bonus = len(claim_vals & extract_values(seg)) / len(claim_vals) if claim_vals else 0.0
+                        scored.append((score + 0.2 * val_bonus, doc_id, seg, doc["source_trust_tier"], doc.get("timestamp")))
+        scored.sort(key=lambda t: t[0], reverse=True)
+        return [
+            Evidence(
+                source_id=doc_id,
+                text=seg,
+                retrieval_method="vector",
+                confidence=round(min(0.5 + min(score, 1.0) * 0.48, 0.98), 2),
+                source_trust_tier=tier,
+                last_verified=ts or datetime.now(timezone.utc).isoformat(),
+            )
+            for score, doc_id, seg, tier, ts in scored[:limit]
+        ]
+
     def audit_report(
         self,
         request: AuditReportRequest,
@@ -325,35 +408,7 @@ class ComplianceAuditService:
         
         # Synthetic evidence matching across ingested documents or inline references
         for claim in claims:
-            # Match evidence from store
-            matched_evidence: List[Evidence] = []
-            claim_terms = content_terms(claim.text)
-            claim_vals = extract_values(claim.text)
-            scored: List[tuple] = []
-            for doc_id, doc in org_docs.items():
-                if doc["domain"] == request.domain or doc["domain"] == "general":
-                    for chunk in doc["chunks"]:
-                        for seg in split_segments(chunk):
-                            if not claim_terms:
-                                continue
-                            score = len(claim_terms & content_terms(seg)) / len(claim_terms)
-                            if score >= MIN_COVERAGE:
-                                # Rank passages whose identifiers/values match the claim first.
-                                val_bonus = len(claim_vals & extract_values(seg)) / len(claim_vals) if claim_vals else 0.0
-                                scored.append((score + 0.2 * val_bonus, doc_id, seg, doc["source_trust_tier"]))
-            scored.sort(key=lambda t: t[0], reverse=True)
-            for score, doc_id, seg, tier in scored[:3]:
-                score = min(score, 1.0)
-                matched_evidence.append(
-                    Evidence(
-                        source_id=doc_id,
-                        text=seg,
-                        retrieval_method="vector",
-                        confidence=round(min(0.5 + score * 0.48, 0.98), 2),
-                        source_trust_tier=tier,
-                        last_verified=(doc.get("timestamp") or datetime.now(timezone.utc).isoformat())
-                    )
-                )
+            matched_evidence = self.find_policy_evidence(claim.text, org_id, domain=request.domain, category_ids=request.category_ids)
 
             # Run appropriate agent verification
             if claim.type == "citation":
@@ -381,6 +436,7 @@ class ComplianceAuditService:
                     "url": (stored_doc.get("metadata") or {}).get("url"),
                     "last_updated": stored_doc.get("timestamp"),
                     "snippet": ev.text,
+                    "context": next((c[:1500] for c in stored_doc.get("chunks", []) if ev.text in c), None),
                     "confidence": ev.confidence,
                     "trust_tier": ev.source_trust_tier
                 })
@@ -459,10 +515,11 @@ class ComplianceAuditService:
         timestamp = datetime.now(timezone.utc).isoformat()
         
         # Cryptographic Audit Certificate Hash
-        hash_input = f"{trace_id}:{request.title}:{rel_report.score}:{rel_report.bucket}:{timestamp}"
+        _versions = self._current_policy_versions(org_id)
+        _versions_json = json.dumps(_versions, sort_keys=True, separators=(",", ":"))
+        hash_input = f"{trace_id}:{request.title}:{rel_report.score}:{rel_report.bucket}:{timestamp}:{_versions_json}"
         audit_hash = hashlib.sha256(hash_input.encode('utf-8')).hexdigest()
         
-        _versions = self._current_policy_versions(org_id)
         report = ComplianceAuditReport(
             trace_id=trace_id,
             document_title=request.title or "Untitled Report",
@@ -570,76 +627,15 @@ class ComplianceAuditService:
 
     def export_audit_certificate_pdf(self, request: AuditExportRequest, org_id: str = DEFAULT_ORG_ID) -> tuple[bytes, str]:
         """
-        Exports a compliance audit certificate as a downloadable PDF with an
+        Exports a compliance audit certificate as a downloadable, colour-coded PDF with an
         embedded QR code tied to the audit trace_id and SHA-256 audit hash.
         """
-        import io
-        import json
-        import qrcode
-        from fpdf import FPDF, XPos, YPos
-
-        def _pdf_safe(text: str) -> str:
-            return str(text).encode("latin-1", errors="replace").decode("latin-1")
+        from app.core.certificate_pdf import build_certificate_pdf
 
         report = self._get_report(request.trace_id, org_id)
-        timestamp = datetime.now(timezone.utc).isoformat()
-
         if not report:
             raise LookupError(f"No audit report found for {request.trace_id}")
-        cert_hash = report.audit_hash
-        trace_id = report.trace_id
-        title = report.document_title or "AURA Enterprise Compliance Audit Certificate"
-        domain = report.domain.upper()
-        score_str = f"{report.overall_score * 100:.1f}%"
-        bucket_str = report.bucket.upper()
-        claims_breakdown: List[Dict] = report.claims_breakdown
-
-        qr_payload = json.dumps(
-            {"trace_id": trace_id, "audit_hash": cert_hash},
-            separators=(",", ":"),
-        )
-        qr_img = qrcode.make(qr_payload)
-        qr_buffer = io.BytesIO()
-        qr_img.save(qr_buffer, format="PNG")
-        qr_buffer.seek(0)
-
-        pdf = FPDF()
-        pdf.set_auto_page_break(auto=True, margin=15)
-        pdf.add_page()
-
-        pdf.set_font("Helvetica", "B", 16)
-        pdf.cell(0, 10, _pdf_safe("AURA Enterprise Compliance Audit Certificate"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.ln(2)
-
-        pdf.set_font("Helvetica", "", 10)
-        pdf.cell(0, 6, _pdf_safe(f"Document Title: {title}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Trace ID: {trace_id}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Audit Hash: {cert_hash}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Timestamp: {report.timestamp if report else timestamp}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Domain Profile: {domain}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.cell(0, 6, _pdf_safe(f"Overall Reliability Score: {score_str} | Bucket: {bucket_str}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.ln(4)
-
-        pdf.image(qr_buffer, w=38)
-        pdf.set_font("Helvetica", "I", 8)
-        pdf.cell(0, 5, _pdf_safe("Scan QR code to verify trace_id and SHA-256 audit_hash."), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        pdf.ln(4)
-
-        if claims_breakdown:
-            pdf.set_font("Helvetica", "B", 12)
-            pdf.cell(0, 8, _pdf_safe("Claim Breakdown & Audit Lineage"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-            pdf.set_font("Helvetica", "", 9)
-            for idx, item in enumerate(claims_breakdown, 1):
-                pdf.set_x(pdf.l_margin)
-                claim_line = f"{idx}. [{item.get('verdict', 'n/a')}] ({item.get('confidence', 0.0) * 100:.0f}%) {item.get('text', '')}"
-                pdf.multi_cell(pdf.epw, 5, _pdf_safe(claim_line))
-                rationale = item.get("rationale", "")
-                if rationale:
-                    pdf.set_x(pdf.l_margin)
-                    pdf.multi_cell(pdf.epw, 5, _pdf_safe(f"   Rationale: {rationale}"))
-                pdf.ln(1)
-
-        return bytes(pdf.output()), cert_hash
+        return build_certificate_pdf(report), report.audit_hash
 
     def list_ground_truth_documents(self, domain: Optional[str] = None, org_id: str = DEFAULT_ORG_ID) -> DocumentListResponse:
         """Lists active ground truth documents in the knowledge store."""
@@ -677,6 +673,68 @@ class ComplianceAuditService:
             metadata=doc.get("metadata", {})
         )
 
+    def list_policies(self, org_id: str, category_names: Dict[str, str]) -> List[Dict[str, Any]]:
+        """Read-only inventory of this organization's policies, for the sources page."""
+        versions = self._current_policy_versions(org_id)
+        items = []
+        for doc_id, doc in _org_documents(org_id).items():
+            cid = (doc.get("metadata") or {}).get("category_id")
+            items.append({
+                "doc_id": doc_id,
+                "title": doc.get("title", doc_id),
+                "category": category_names.get(cid) if cid else None,
+                "version": versions.get(doc_id),
+                "last_updated": doc.get("timestamp"),
+                "sections": len(doc.get("chunks", [])),
+            })
+        return sorted(items, key=lambda d: d["title"].lower())
+
+    def get_policy(self, doc_id: str, org_id: str, category_names: Dict[str, str]) -> Optional[Dict[str, Any]]:
+        """One policy of this organization with its full text, for previewing. None if it is not theirs."""
+        doc = _org_documents(org_id).get(doc_id)
+        if doc is None:
+            return None
+        meta = doc.get("metadata") or {}
+        return {
+            "doc_id": doc_id,
+            "title": doc.get("title", doc_id),
+            "category": category_names.get(meta.get("category_id")) if meta.get("category_id") else None,
+            "version": self._current_policy_versions(org_id).get(doc_id),
+            "last_updated": doc.get("timestamp"),
+            "url": meta.get("url"),
+            "content": (doc.get("content") or "")[:200_000],
+        }
+
+    def category_counts(self, org_id: str) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        for doc in _org_documents(org_id).values():
+            cid = (doc.get("metadata") or {}).get("category_id")
+            if cid:
+                counts[cid] = counts.get(cid, 0) + 1
+        return counts
+
+    def set_document_category(self, doc_id: str, category_id: Optional[str], org_id: str) -> bool:
+        """Moves a policy into a category (None = uncategorized). False if the document is not this org's."""
+        doc = _org_documents(org_id).get(doc_id)
+        if doc is None:
+            return False
+        meta = dict(doc.get("metadata") or {})
+        if category_id:
+            meta["category_id"] = category_id
+        else:
+            meta.pop("category_id", None)
+        doc["metadata"] = meta
+        if SessionLocal is not None:
+            db = SessionLocal()
+            try:
+                row = db.query(IngestedDocumentDB).filter_by(doc_id=doc_id, org_id=org_id).first()
+                if row is not None:
+                    row.metadata_json = meta
+                    db.commit()
+            finally:
+                db.close()
+        return True
+
     def delete_ground_truth_document(self, doc_id: str, org_id: str = DEFAULT_ORG_ID) -> DeleteDocumentResponse:
         """Deactivates and removes a ground truth document from authoritative retrieval."""
         if doc_id not in _org_documents(org_id):
@@ -706,7 +764,7 @@ class ComplianceAuditService:
     def sync_ground_truth_documents(self, org_id: str = DEFAULT_ORG_ID) -> SyncCampusDocsResponse:
         """Idempotently synchronizes ground truth policies from the starter corpus and campus_docs."""
         try:
-            _seed_university_demo_corpus(org_id)
+            _load_campus_docs(org_id)
         except Exception:
             pass
         mine = _org_documents(org_id)
@@ -724,6 +782,7 @@ class ComplianceAuditService:
         domain: DomainProfile = "academic",
         on_claim_verified: Optional[Callable[[Dict], None]] = None,
         org_id: str = DEFAULT_ORG_ID,
+        category_ids: Optional[List[str]] = None,
     ) -> ComplianceAuditReport:
         """
         Parses a document submitted for verification and audits its claims against authoritative ground truth.
@@ -755,7 +814,8 @@ class ComplianceAuditService:
             document_text=extracted_text,
             domain=domain,
             title=f"Verification: {filename}",
-            mode="audit_only"
+            mode="audit_only",
+            category_ids=category_ids or None,
         )
         return self.audit_report(audit_req, on_claim_verified=on_claim_verified, org_id=org_id)
 
@@ -880,3 +940,5 @@ class ComplianceAuditService:
 
 
 compliance_service = ComplianceAuditService()
+
+load_state_from_db()
