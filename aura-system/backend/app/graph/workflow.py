@@ -202,17 +202,17 @@ def verify_node(state: AuraState) -> Dict[str, Any]:
     for claim in state.claims:
         ev_list = state.evidence.get(claim.id, [])
         if claim.type == "citation":
-            result = citation_agent.run(claim, ev_list)
+            result = citation_agent.execute(claim, ev_list)
             key = f"{claim.id}_{result.agent}"
             verification_map[key] = result
         elif claim.type in ("factual-atomic", "factual-compound"):
-            result = fact_agent.run(claim, ev_list)
+            result = fact_agent.execute(claim, ev_list)
             key = f"{claim.id}_{result.agent}"
             verification_map[key] = result
 
             # Contradiction check: claim vs evidence numeric/date/logical conflicts
             if ev_list:
-                c_res = contradiction_agent.run(claim, ev_list)
+                c_res = contradiction_agent.execute(claim, ev_list)
                 if c_res.verdict == "contradicted":
                     verification_map[f"{claim.id}_{c_res.agent}"] = c_res
         elif claim.type in ("subjective", "unverifiable"):

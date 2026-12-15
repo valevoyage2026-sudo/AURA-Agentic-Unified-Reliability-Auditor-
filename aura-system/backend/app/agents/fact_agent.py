@@ -6,7 +6,7 @@ Enforces guardrails from AGENTS.md §4.
 
 from typing import List
 from app.agents.base import BaseVerificationAgent
-from app.agents.skills import check_entailment, rerank_evidence_bge
+from app.agents.skills import check_entailment, deterministic_check, rerank_evidence_bge
 from app.schemas.schemas import Claim, Evidence, VerificationResult
 
 RERANK_CONFIDENCE_LOW = 0.45
@@ -52,6 +52,12 @@ class FactVerificationAgent(BaseVerificationAgent):
                 except Exception:
                     # Retain original verification result if optional reranker is unavailable or fails
                     pass
+
+            # Deterministic numeric/unit check: the LLM may not keep a "supported" the numbers contradict
+            verdict, note = deterministic_check(claim.text, verdict, evidence)
+            if note:
+                rationale = f"{note} (LLM said: {rationale})"
+                confidence = min(confidence, 0.5) if verdict == "insufficient_evidence" else max(confidence, 0.9)
 
             # Guardrail 2: rationale must cite specific evidence_refs if refs are present
             if evidence_refs and not any(ref in rationale for ref in evidence_refs):
