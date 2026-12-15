@@ -1,0 +1,409 @@
+[
+ {
+  "id": "Q01+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The last day to withdraw from a course with a W in Fall 2026 is Friday, October 30, 2026.",
+  "s": 3.6
+ },
+ {
+  "id": "Q01-",
+  "label": "conflict",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The last day to withdraw from a course with a W in Fall 2026 is October 31, 2025.",
+  "s": 1.9
+ },
+ {
+  "id": "Q03+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Students may replace grades in at most 3 courses under the revised grading policy.",
+  "s": 1.8
+ },
+ {
+  "id": "Q03-",
+  "label": "conflict",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Students may replace grades in at most 4 courses under the revised grading policy.",
+  "s": 1.7
+ },
+ {
+  "id": "Q06+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A makeup exam must be requested within 5 business days of the missed exam according to the Examination and Makeup Exam Rules.",
+  "s": 2.0
+ },
+ {
+  "id": "Q06-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A makeup exam must be requested within 7 calendar days of the missed exam according to the current academic calendar.",
+  "s": 2.2
+ },
+ {
+  "id": "Q07+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The refund of tuition is 40% under the Withdrawal and Refund Schedule for the relevant week.",
+  "s": 2.0
+ },
+ {
+  "id": "Q08+",
+  "label": "match",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A student who withdraws in week 3 of Fall 2026 receives a 60% tuition refund.",
+  "s": 3.2
+ },
+ {
+  "id": "Q08-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A student who withdraws in week 3 of Fall 2026 receives a 100% tuition refund.",
+  "s": 3.8
+ },
+ {
+  "id": "Q10+",
+  "label": "match",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The scholarship requires a cumulative GPA of 3.30, at least 15 credits per term, and pays $4,000 per term for up to 6 terms.",
+  "s": 3.4
+ },
+ {
+  "id": "Q10-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The scholarship requires a cumulative GPA of 3.30, at least 15 credits per term, and pays $9,000 per term for up to 6 terms.",
+  "s": 3.4
+ },
+ {
+  "id": "Q11+",
+  "label": "match",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A student may transfer in at most 60 credits, and the minimum accepted grade is C (2.0).",
+  "s": 3.1
+ },
+ {
+  "id": "Q11-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A student may transfer in at most 90 credits, and the minimum accepted grade is C (2.0).",
+  "s": 3.1
+ },
+ {
+  "id": "Q12+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The standard maximum credit load is 18 credits per term.",
+  "s": 1.7
+ },
+ {
+  "id": "Q12-",
+  "label": "conflict",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The standard maximum credit load is 24 credits per term.",
+  "s": 1.6
+ },
+ {
+  "id": "Q14+",
+  "label": "match",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A student may be dropped from a course after eight absences in a term.",
+  "s": 3.4
+ },
+ {
+  "id": "Q15+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A student is placed on academic probation when the cumulative GPA is below 2.00.",
+  "s": 1.6
+ },
+ {
+  "id": "Q15-",
+  "label": "conflict",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student is placed on academic probation when the cumulative GPA is below 1.00.",
+  "s": 1.9
+ },
+ {
+  "id": "Q17+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A student has 10 calendar days from the date the decision was sent to file an appeal.",
+  "s": 1.7
+ },
+ {
+  "id": "Q17-",
+  "label": "conflict",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "A student has 10 business days from the date the decision was sent to file an appeal.",
+  "s": 1.7
+ },
+ {
+  "id": "Q19+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Graduation requires 120 total credits and a cumulative GPA of at least 2.00.",
+  "s": 1.6
+ },
+ {
+  "id": "Q19-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "Graduation requires 100 total credits and a cumulative GPA of at least 2.00.",
+  "s": 2.8
+ },
+ {
+  "id": "Q20+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Tuition is $425 per credit for loads below 12 or above 18 credits.",
+  "s": 2.0
+ },
+ {
+  "id": "Q20-",
+  "label": "conflict",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Tuition is $625 per credit for loads below 12 or above 18 credits.",
+  "s": 2.0
+ },
+ {
+  "id": "Q22+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A fee waiver may cover 50% of the term's tuition or $2,500, whichever is less.",
+  "s": 1.8
+ },
+ {
+  "id": "Q22-",
+  "label": "conflict",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A fee waiver may cover 100% of the term's tuition.",
+  "s": 2.0
+ },
+ {
+  "id": "Q24+",
+  "label": "match",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The late return fee is $5.00 per day, up to a maximum of $100.00.",
+  "s": 4.0
+ },
+ {
+  "id": "Q24-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The late return fee is $25.00 per day, with no maximum.",
+  "s": 2.6
+ },
+ {
+  "id": "Q28+",
+  "label": "match",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Up to 15% similarity is accepted in a thesis without further review.",
+  "s": 1.5
+ },
+ {
+  "id": "Q28-",
+  "label": "conflict",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "Up to 40% similarity is accepted in a thesis without further review.",
+  "s": 2.0
+ },
+ {
+  "id": "Q30n",
+  "label": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Quiet hours in the residence halls begin at 10:00 p.m.",
+  "s": 1.3
+ },
+ {
+  "id": "Q31n",
+  "label": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The fine for parking in a faculty space is $180.",
+  "s": 1.9
+ },
+ {
+  "id": "X01n",
+  "label": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The university cafeteria serves breakfast from 7:00 a.m.",
+  "s": 2.1
+ },
+ {
+  "id": "N01n",
+  "label": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "A student who withdraws in week 2 of Summer 2028 receives an 80% tuition refund.",
+  "s": 2.9
+ },
+ {
+  "id": "N02n",
+  "label": "not_covered",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "The late return fee for laptops borrowed from the IT help desk is $15.00 per day.",
+  "s": 3.6
+ },
+ {
+  "id": "N03n",
+  "label": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Students may replace grades in at most 2 courses after completing a graduate degree.",
+  "s": 2.4
+ },
+ {
+  "id": "N04n",
+  "label": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "A scholarship requires a cumulative GPA of 2.50 and pays $1,000 per term for athletes.",
+  "s": 2.9
+ }
+]

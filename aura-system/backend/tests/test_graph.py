@@ -247,9 +247,9 @@ def test_verify_node():
     )
 
     mock_fact_agent = MagicMock()
-    mock_fact_agent.run.return_value = fact_res
+    mock_fact_agent.execute.return_value = fact_res
     mock_cite_agent = MagicMock()
-    mock_cite_agent.run.return_value = cite_res
+    mock_cite_agent.execute.return_value = cite_res
 
     with patch("app.graph.workflow.FactVerificationAgent", return_value=mock_fact_agent), \
          patch("app.graph.workflow.CitationVerificationAgent", return_value=mock_cite_agent):
@@ -263,8 +263,8 @@ def test_verify_node():
     assert verifications["c_fact_fact"] == fact_res
     assert verifications["c_cite_citation"] == cite_res
 
-    mock_fact_agent.run.assert_called_once_with(c_fact, [])
-    mock_cite_agent.run.assert_called_once_with(c_cite, [])
+    mock_fact_agent.execute.assert_called_once_with(c_fact, [])
+    mock_cite_agent.execute.assert_called_once_with(c_cite, [])
 
 
 def test_evaluate_node():
@@ -451,7 +451,7 @@ def test_adversarial_always_borderline_loop_termination():
     mock_retriever.retrieve.return_value = {"evidence": [mock_ev]}
 
     mock_fact = MagicMock()
-    mock_fact.run.return_value = VerificationResult(
+    mock_fact.execute.return_value = VerificationResult(
         claim_id="c1", agent="fact", verdict="insufficient_evidence", confidence=0.5, rationale="borderline"
     )
 

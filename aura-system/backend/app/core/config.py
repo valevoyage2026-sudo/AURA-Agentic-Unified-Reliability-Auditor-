@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     QDRANT_HOST: str = "localhost"
     QDRANT_PORT: int = 6333
     QDRANT_COLLECTION: str = "aura_evidence"
+    # Dense policy-segment index (Ollama embeddings + Qdrant); BM25 stays in process and is fused by RRF.
+    DENSE_RETRIEVAL: bool = True
+    QDRANT_SEGMENT_COLLECTION: str = "aura_policy_segments"
+    EMBED_MODEL: str = "nomic-embed-text"
+    DENSE_MIN_SCORE: float = 0.6  # lowest cosine similarity at which a dense-only hit is served
     
 
     # Redis Settings
@@ -32,7 +37,7 @@ class Settings(BaseSettings):
     
     # Ollama / LLM Settings
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "qwen3.5-9b-64k"
+    OLLAMA_MODEL: str = "qwen3:4b"
     DEFAULT_MODEL: str = "qwen3.5-9b-64k"
     
     # Pipeline Scoping

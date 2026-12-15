@@ -1140,11 +1140,11 @@ export const AuditWorkbench: React.FC = () => {
               )}
 
               {/* Header with Export */}
-              <div className="flex items-center justify-between pb-2 border-b border-[#dcebe5] dark:border-navy-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#dcebe5] dark:border-navy-800">
                 <span className="text-xs font-bold text-navy-900 dark:text-slate-100 uppercase tracking-wider">
                   Your results
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setShowSources(true)}

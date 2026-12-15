@@ -104,6 +104,10 @@ export const SourcesView: React.FC<Props> = ({ report, scope, onBack }) => {
     found.forEach(({ claim }) => (claim.evidence_details ?? []).forEach((ev) => m.set(ev.source_id, (m.get(ev.source_id) ?? 0) + 1)));
     return m;
   }, [found]);
+  const usedPolicies = useMemo(
+    () => (library ?? []).filter((p) => usedCounts.has(p.doc_id)).sort((a, b) => (usedCounts.get(b.doc_id) ?? 0) - (usedCounts.get(a.doc_id) ?? 0)),
+    [library, usedCounts],
+  );
   const highlightsFor = (docId: string) => found.flatMap(({ claim }) => (claim.evidence_details ?? []).filter((e) => e.source_id === docId).map((e) => e.snippet));
 
   const canOpenLibrary = role === 'reviewer' || role === 'admin';
@@ -215,13 +219,13 @@ export const SourcesView: React.FC<Props> = ({ report, scope, onBack }) => {
       )}
 
       <section aria-labelledby="h-library" className="mb-10">
-        <SectionTitle title="All policies searched" count={library === null ? '' : plural(library.length, 'policy', 'policies')} />
+        <SectionTitle title="Policies used" count={library === null ? '' : plural(usedPolicies.length, 'policy', 'policies')} />
         <div className="border-x border-b" style={{ background: 'var(--bg)', borderColor: 'var(--line)' }}>
-          {library && library.length === 0 && (
-            <div className="px-5 py-4 text-sm flex items-center gap-3" style={{ color: 'var(--mut)' }}><Library className="w-4 h-4" aria-hidden="true" />Your policy library is empty.</div>
+          {library && usedPolicies.length === 0 && (
+            <div className="px-5 py-4 text-sm flex items-center gap-3" style={{ color: 'var(--mut)' }}><Library className="w-4 h-4" aria-hidden="true" />{library.length === 0 ? 'Your policy library is empty.' : 'No policy was used for this check.'}</div>
           )}
           <ul>
-            {(library ?? []).map((p) => {
+            {usedPolicies.map((p) => {
               const n = usedCounts.get(p.doc_id) ?? 0;
               return (
                 <li key={p.doc_id} className="px-5 py-3.5 flex flex-wrap items-center gap-3 justify-between border-b last:border-b-0" style={{ borderColor: 'var(--line)' }}>
@@ -232,7 +236,7 @@ export const SourcesView: React.FC<Props> = ({ report, scope, onBack }) => {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-semibold" style={{ color: n ? 'var(--or)' : 'var(--mut)' }}>{n ? `Used for ${plural(n, 'statement', 'statements')}` : 'Not used in this check'}</span>
+                    <span className="text-xs font-semibold" style={{ color: 'var(--or)' }}>{`Used for ${plural(n, 'statement', 'statements')}`}</span>
                     <PreviewButton onClick={() => setPreview({ id: p.doc_id, title: p.title, highlights: highlightsFor(p.doc_id) })} label="Preview" />
                   </div>
                 </li>

@@ -34,6 +34,7 @@ interface IndexedDocument {
   status: 'indexed' | 'processing' | 'pending';
   hash: string;
   categoryId: string;
+  supersededBy: string;
 }
 
 interface PolicyCategory {
@@ -105,6 +106,7 @@ export const OfficerPortal: React.FC = () => {
               status: d.status === 'INDEXED' ? 'indexed' : 'pending',
               hash: d.doc_id.length > 20 ? d.doc_id : `sha256:${d.doc_id}`,
               categoryId: (d.metadata && d.metadata.category_id) || '',
+              supersededBy: (d.metadata && d.metadata.superseded_by) || '',
             }))
           );
         }
@@ -165,6 +167,11 @@ export const OfficerPortal: React.FC = () => {
 
   const handleMoveDocument = async (docId: string, categoryId: string) => {
     await categoryRequest(`/v1/documents/ground_truth/${docId}/category`, 'PATCH', { category_id: categoryId || null });
+  };
+
+  const handleSupersede = async (docId: string, replacementId: string) => {
+    await categoryRequest(`/v1/documents/ground_truth/${docId}/supersession`, 'PATCH', { superseded_by: replacementId || null },
+      replacementId ? 'Policy marked as replaced. It will no longer be used as evidence.' : 'Policy is active again.');
   };
 
   const fetchTelemetry = async () => {
@@ -683,9 +690,18 @@ export const OfficerPortal: React.FC = () => {
                           {doc.indexedAt}
                         </td>
                         <td className="py-3">
-                          <span className="aura-badge" style={{ color: 'var(--ink)' }}>
-                            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--or2)' }} /> Active
-                          </span>
+                          <select
+                            value={doc.supersededBy}
+                            onChange={(e) => handleSupersede(doc.id, e.target.value)}
+                            aria-label={`Status of ${doc.title}`}
+                            className="px-1.5 py-1 rounded border text-[11px] max-w-[11rem]"
+                            style={{ background: 'var(--bg)', borderColor: 'var(--line)', color: doc.supersededBy ? 'var(--bad)' : 'var(--ink)' }}
+                          >
+                            <option value="">Active</option>
+                            {documents.filter((o) => o.id !== doc.id).map((o) => (
+                              <option key={o.id} value={o.id}>Replaced by {o.title}</option>
+                            ))}
+                          </select>
                         </td>
                         <td className="py-3 text-right">
                           <button

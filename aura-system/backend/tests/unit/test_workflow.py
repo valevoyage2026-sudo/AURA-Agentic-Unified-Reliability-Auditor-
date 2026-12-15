@@ -137,7 +137,7 @@ def test_checkpoint_mid_pipeline_recovery_and_rollback():
     mock_retriever.retrieve.return_value = {"evidence": [ev]}
 
     mock_fact = MagicMock()
-    mock_fact.run.side_effect = [
+    mock_fact.execute.side_effect = [
         RuntimeError("Simulated mid-pipeline crash during verify"),
         VerificationResult(
             claim_id="c1",
