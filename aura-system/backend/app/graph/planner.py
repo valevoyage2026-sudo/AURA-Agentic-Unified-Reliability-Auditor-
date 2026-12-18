@@ -29,6 +29,12 @@ ABBREVIATIONS_AND_ORDINALS = re.compile(
     re.IGNORECASE
 )
 
+# "According to the Exam Rules ..." attributes a statement to the organisation's own policy: that is a fact to
+# verify against the policy library, not an external citation that can be "not found".
+POLICY_ATTRIBUTION = re.compile(
+    r'\baccording to\b[^,.;]{0,80}?\b(?:polic(?:y|ies)|rules?|procedures?|schedule|calendar|handbook|catalog(?:ue)?|'
+    r'regulations?|guidelines?|standards?|code of conduct)\b', re.IGNORECASE)
+
 CITATION_PATTERNS = [
     re.compile(r'\baccording to\b', re.IGNORECASE),
     re.compile(r'\bsource\s*:', re.IGNORECASE),
@@ -37,7 +43,7 @@ CITATION_PATTERNS = [
     re.compile(r'\b(?:as\s+)?described in\b', re.IGNORECASE),
     re.compile(r'\[[A-Za-z0-9_\-\.\s]+\]'),  # e.g., [Smith et al., 2021] or [1]
     re.compile(r'https?://\S+'),
-    re.compile(r'\b(?:et al\.|paper|report|study|journal|article|docs|documentation)\b', re.IGNORECASE),
+    re.compile(r'\bet al\.', re.IGNORECASE),
 ]
 
 SUBJECTIVE_PATTERNS = [
@@ -185,8 +191,9 @@ def classify_claim_type(claim_text: str) -> ClaimType:
     if is_prompt_injection(claim_text):
         return "unverifiable"
 
-    # 1. Check Citation
-    for pattern in CITATION_PATTERNS:
+    # 1. Check Citation (a bare policy attribution is not one, unless it also carries an explicit reference)
+    explicit = [p for p in CITATION_PATTERNS if p.pattern != CITATION_PATTERNS[0].pattern]
+    for pattern in (explicit if POLICY_ATTRIBUTION.search(claim_text) else CITATION_PATTERNS):
         if pattern.search(claim_text):
             return "citation"
 

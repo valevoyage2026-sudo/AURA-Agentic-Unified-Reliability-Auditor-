@@ -224,12 +224,13 @@ svg.i {
 
 @media (max-width: 1000px) {
   .aura-g {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .aura-col {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* without this the implicit track grows to the widest child */
   gap: 18px;
   align-content: start;
   min-width: 0;

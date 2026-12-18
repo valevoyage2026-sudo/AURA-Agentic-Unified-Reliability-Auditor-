@@ -195,7 +195,15 @@ def _extract_policy_text(filename: str, data: bytes) -> str:
         if not text:
             raise UploadRejected("No readable text could be extracted from this PDF.", 422)
         return text
-    return data.decode("utf-8", errors="replace")
+    text = data.decode("utf-8", errors="replace")
+    if filename.lower().endswith(".csv"):
+        try:
+            import csv, io
+            from app.retrieval.ingest import _format_rows_as_markdown_table
+            text = _format_rows_as_markdown_table(list(csv.reader(io.StringIO(text)))) or text  # rows keep their column names
+        except Exception:
+            pass
+    return text
 
 
 @app.post("/v1/documents/ground_truth/upload", response_model=DocumentIngestResponse, dependencies=[Depends(upload_limit)])
@@ -204,6 +212,7 @@ async def upload_ground_truth(
     domain: str = Form("academic"),
     source_trust_tier: int = Form(1),
     category_id: Optional[str] = Form(None),
+    supersedes: Optional[str] = Form(None),
     user: AuthenticatedUser = Depends(require_knowledge_admin)
 ):
     """
@@ -225,7 +234,13 @@ async def upload_ground_truth(
         metadata={"filename": file.filename or "policy", "uploader_role": user.role, "size_bytes": str(len(contents)),
                   **({"category_id": category_id} if category_id else {})}
     )
-    return await policy_upload_batcher.submit(user.org_id, ingest_req)
+    result = await policy_upload_batcher.submit(user.org_id, ingest_req)
+    if supersedes:
+        try:
+            compliance_service.set_superseded_by(supersedes, result.doc_id, user.org_id)
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=f"Uploaded, but could not mark the old policy as replaced: {err}")
+    return result
 
 
 class CategoryBody(BaseModel):
@@ -234,6 +249,10 @@ class CategoryBody(BaseModel):
 
 class DocumentCategoryBody(BaseModel):
     category_id: Optional[str] = None
+
+
+class SupersessionBody(BaseModel):
+    superseded_by: Optional[str] = None
 
 
 def _category_names(org_id: str) -> dict:
@@ -288,6 +307,16 @@ def set_document_category(doc_id: str, body: DocumentCategoryBody, user: Authent
     if not compliance_service.set_document_category(doc_id, body.category_id, user.org_id):
         raise HTTPException(status_code=404, detail=f"Ground truth document '{doc_id}' not found.")
     return {"doc_id": doc_id, "category_id": body.category_id}
+
+
+@app.patch("/v1/documents/ground_truth/{doc_id}/supersession")
+def set_document_supersession(doc_id: str, body: SupersessionBody, user: AuthenticatedUser = Depends(require_knowledge_admin)):
+    """Marks a policy as replaced by another policy, or active again when superseded_by is null."""
+    try:
+        compliance_service.set_superseded_by(doc_id, body.superseded_by, user.org_id)
+    except ValueError as err:
+        raise HTTPException(status_code=404 if "not found" in str(err) else 422, detail=str(err))
+    return {"doc_id": doc_id, "superseded_by": body.superseded_by}
 
 
 @app.get("/v1/documents/ground_truth/list", response_model=DocumentListResponse)

@@ -21,7 +21,6 @@ services:
       - OLLAMA_MODEL=qwen3.5:latest
       - DEFAULT_MODEL=qwen3.5:latest
       - MAX_ITERATIONS=2
-      - ALLOW_DEMO_LOGIN=${ALLOW_DEMO_LOGIN:-true}
     volumes:
       - ./backend:/app
     depends_on:
@@ -40,7 +39,7 @@ services:
     container_name: aura-frontend
     restart: unless-stopped
     ports:
-      - "3006:3005"
+      - "127.0.0.1:3006:3005"
     environment:
       - VITE_API_URL=http://localhost:8000
       - VITE_API_BASE_URL=http://localhost:8000
@@ -48,8 +47,6 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
-    depends_on:
-      - backend
 
   # ==========================================
   # PostgreSQL Database
@@ -63,7 +60,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-appdb}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
@@ -75,8 +72,8 @@ services:
     container_name: qdrant
     restart: unless-stopped
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant-data:/qdrant/storage
 

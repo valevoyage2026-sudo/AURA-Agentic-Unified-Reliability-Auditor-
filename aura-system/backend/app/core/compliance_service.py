@@ -5,6 +5,7 @@ cryptographic audit trail hash generation, and compliance certificate exporting.
 """
 
 import hashlib
+import math
 import json
 import uuid
 import urllib.parse
@@ -39,14 +40,21 @@ from app.agents.fact_agent import FactVerificationAgent
 from app.agents.citation_agent import CitationVerificationAgent
 from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
-from app.agents.skills import content_terms, extract_values, split_segments, MIN_COVERAGE
+from app.agents.skills import content_terms, extract_values, split_segments
 from app.db.session import SessionLocal, init_db
 import logging
+import os
+import re
+import sys
+from app.core.config import settings
+
+MIN_RETRIEVAL_SCORE = 0.35  # lowest BM25 score (0..1) at which a passage is shown to the verifier
 from app.db.models import IngestedDocumentDB, ComplianceAuditReportDB, DEFAULT_ORG_ID
 from app.db import crud as db_crud
 
 logger = logging.getLogger(__name__)
 from app.retrieval.vector_store import VectorRetriever
+from app.retrieval.dense_index import dense_index
 
 # Initialize PostgreSQL tables on startup if database is available
 try:
@@ -73,6 +81,70 @@ def _scoped_doc_id(base_id: str, org_id: str) -> str:
 def _org_documents(org_id: str) -> Dict[str, Dict[str, Any]]:
     """Documents that belong to one organization. Nothing is shared between organizations."""
     return {k: d for k, d in INGESTED_DOCUMENTS_STORE.items() if d.get("org_id", DEFAULT_ORG_ID) == org_id}
+
+
+_MONTH_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d", re.IGNORECASE)
+
+
+def _is_header_like(seg: str) -> bool:
+    """A short label or table header line: few words, no sentence punctuation, mostly non-numeric."""
+    words = seg.split()
+    if _MONTH_RE.search(seg):
+        return False  # a dated line is a timeline row, not a header
+    if not 2 <= len(words) <= 12 or seg.rstrip()[-1] in ".,;:" or seg[0].islower():
+        return False
+    if sum(any(ch.isdigit() for ch in w) for w in words) / len(words) >= 0.4:
+        return False
+    alpha = [w for w in words if w[0].isalpha()]
+    return len(alpha) > 0 and sum(w[0].isupper() for w in alpha) >= 0.3 * len(alpha)  # headers are capitalised
+
+
+def _doc_segments(doc: Dict[str, Any]) -> List[str]:
+    """
+    Retrievable segments of a policy, in order, each prefixed with its document title and the nearest
+    preceding header line, so a table row such as "Week 3 ... 60%" keeps its column meaning.
+    Injection-carrying passages are never served or indexed.
+    """
+    out: List[str] = []
+    title = doc.get("title") or ""
+    for chunk in doc["chunks"]:
+        header = ""
+        for seg in split_segments(chunk):
+            if is_prompt_injection(seg) or len(seg) < 4:
+                continue  # also drops stray page numbers
+            if _is_header_like(seg):
+                header = seg
+                out.append(f"{title} | {seg}" if title else seg)
+            else:
+                ctx = " | ".join(x for x in (title, header) if x)
+                out.append(f"{ctx}: {seg}" if ctx else seg)
+    return out
+
+
+def _original_text(text: str, chunks: List[str]) -> str:
+    """Strips the title/header prefix added by _doc_segments: the longest suffix found in the policy text."""
+    # Only the first separators can belong to the "title | header: " prefix; later ones are table cells.
+    cuts = [0] + [m.end() for m in re.finditer(r"\| |: ", text)][:2]
+    for cut in cuts:
+        if any(text[cut:] in c for c in chunks):
+            return text[cut:]
+    return text
+
+
+def _index_dense(doc: Dict[str, Any]) -> bool:
+    segs = _doc_segments(doc)
+    return dense_index.index_document(doc["doc_id"], doc.get("org_id", DEFAULT_ORG_ID), segs, {})
+
+
+def reindex_missing_documents() -> int:
+    """Embeds policies that have no points in the dense index yet (after a restart or a first run)."""
+    done = 0
+    if not dense_index.enabled:
+        return done
+    for doc in list(INGESTED_DOCUMENTS_STORE.values()):
+        if not dense_index.has_document(doc["doc_id"], doc.get("org_id", DEFAULT_ORG_ID)):
+            done += int(_index_dense(doc))
+    return done
 
 
 def _load_campus_docs(org_id: str = DEFAULT_ORG_ID):
@@ -256,11 +328,8 @@ class ComplianceAuditService:
             except Exception as db_err:
                 logger.warning(f"Policy persistence failed for {doc_id}: {db_err}")
 
-        # 2. Ensure Qdrant vector collection exists
-        try:
-            vector_retriever.ensure_collection()
-        except Exception:
-            pass
+        # 2. Dense index (best effort: BM25 retrieval still works if embeddings are unavailable)
+        _index_dense(INGESTED_DOCUMENTS_STORE[doc_id])
         
         return DocumentIngestResponse(
             doc_id=doc_id,
@@ -351,32 +420,59 @@ class ComplianceAuditService:
         if not claim_terms:
             return []
         claim_vals = extract_values(claim_text)
-        scored: List[tuple] = []
+        # Candidate segments from the org's policies (injection-carrying passages are never served).
+        cands: List[tuple] = []
         for doc_id, doc in _org_documents(org_id).items():
             if domain and doc["domain"] not in (domain, "general"):
                 continue
             if category_ids and (doc.get("metadata") or {}).get("category_id") not in category_ids:
                 continue
-            for chunk in doc["chunks"]:
-                for seg in split_segments(chunk):
-                    if is_prompt_injection(seg):
-                        continue  # a stored passage that carries directives is never served as evidence
-                    score = len(claim_terms & content_terms(seg)) / len(claim_terms)
-                    if score >= MIN_COVERAGE:
-                        # Rank passages whose identifiers/values match the claim first.
-                        val_bonus = len(claim_vals & extract_values(seg)) / len(claim_vals) if claim_vals else 0.0
-                        scored.append((score + 0.2 * val_bonus, doc_id, seg, doc["source_trust_tier"], doc.get("timestamp")))
-        scored.sort(key=lambda t: t[0], reverse=True)
+            if (doc.get("metadata") or {}).get("superseded_by"):
+                continue  # replaced by a newer policy: never evidence
+            for seg in _doc_segments(doc):
+                cands.append((doc_id, seg, content_terms(seg), doc["source_trust_tier"], doc.get("timestamp")))
+        if not cands:
+            return []
+        # BM25 over the candidates; divided by the sum of the claim terms' IDF so the score is 0..1.
+        n = len(cands)
+        avg_len = sum(len(c[2]) for c in cands) / n or 1.0
+        k1, b = 1.5, 0.75
+        idf = {}
+        for t in claim_terms:
+            df = sum(1 for c in cands if t in c[2])
+            idf[t] = math.log(1 + (n - df + 0.5) / (df + 0.5))
+        total_idf = sum(idf.values()) or 1.0
+        # Dense hits for the same org (empty if embeddings or Qdrant are down: BM25 alone then decides).
+        dense = {(d, t): sc for d, t, sc in dense_index.search(claim_text, org_id, limit=30)}
+        rows: List[tuple] = []  # (bm25, cosine, val_bonus, doc_id, seg, tier, ts)
+        for doc_id, seg, terms, tier, ts in cands:
+            norm = 1 - b + b * len(terms) / avg_len
+            raw = sum(idf[t] * (1 + k1) / (1 + k1 * norm) for t in claim_terms if t in terms)
+            bm25 = min(raw / total_idf, 1.0)
+            cos = dense.get((doc_id, seg), 0.0)
+            if bm25 >= MIN_RETRIEVAL_SCORE or cos >= settings.DENSE_MIN_SCORE:
+                # Rank passages whose identifiers/values match the claim first.
+                bonus = len(claim_vals & extract_values(seg)) / len(claim_vals) if claim_vals else 0.0
+                rows.append((bm25, cos, bonus, doc_id, seg, tier, ts))
+        # Reciprocal rank fusion of the BM25 and dense rankings (k=60).
+        fused: Dict[int, float] = {i: 0.0 for i in range(len(rows))}
+        for pos, i in enumerate(sorted((i for i in fused if rows[i][0] > 0), key=lambda i: -rows[i][0])):
+            fused[i] += 1.0 / (60 + pos)
+        for pos, i in enumerate(sorted((i for i in fused if rows[i][1] > 0), key=lambda i: -rows[i][1])):
+            fused[i] += 1.0 / (60 + pos)
+        order = []
+        for i in sorted(fused, key=lambda i: fused[i] + 0.02 * rows[i][2], reverse=True):
+            order.append(i)
         return [
             Evidence(
-                source_id=doc_id,
-                text=seg,
+                source_id=rows[i][3],
+                text=rows[i][4],
                 retrieval_method="vector",
-                confidence=round(min(0.5 + min(score, 1.0) * 0.48, 0.98), 2),
-                source_trust_tier=tier,
-                last_verified=ts or datetime.now(timezone.utc).isoformat(),
+                confidence=round(min(0.5 + min(max(rows[i][0], rows[i][1]), 1.0) * 0.48, 0.98), 2),
+                source_trust_tier=rows[i][5],
+                last_verified=rows[i][6] or datetime.now(timezone.utc).isoformat(),
             )
-            for score, doc_id, seg, tier, ts in scored[:limit]
+            for i in order[:limit]
         ]
 
     def audit_report(
@@ -410,16 +506,19 @@ class ComplianceAuditService:
         for claim in claims:
             matched_evidence = self.find_policy_evidence(claim.text, org_id, domain=request.domain, category_ids=request.category_ids)
 
-            # Run appropriate agent verification
+            # Run appropriate agent verification (guarded: timeout, retry, defined fallback)
+            def on_event(name, payload):
+                self._log_event(trace_id, org_id, name, payload)
+
             if claim.type == "citation":
-                v_res = citation_agent.run(claim, matched_evidence)
+                v_res = citation_agent.execute(claim, matched_evidence, on_event)
             else:
-                v_res = fact_agent.run(claim, matched_evidence)
+                v_res = fact_agent.execute(claim, matched_evidence, on_event)
                 
             verifications.append(v_res)
             
             # Contradiction check against evidence
-            c_res = contradiction_agent.run(claim, matched_evidence)
+            c_res = contradiction_agent.execute(claim, matched_evidence, on_event)
             if c_res.verdict == "contradicted":
                 verifications.append(c_res)
                 v_res.verdict = "contradicted"
@@ -430,13 +529,14 @@ class ComplianceAuditService:
             for ev in matched_evidence:
                 source_id = ev.source_id or "unknown"
                 stored_doc = org_docs.get(source_id) or {}
+                snippet = _original_text(ev.text, stored_doc.get("chunks", []))
                 evidence_details.append({
                     "source_id": source_id,
                     "title": stored_doc.get("title", source_id),
                     "url": (stored_doc.get("metadata") or {}).get("url"),
                     "last_updated": stored_doc.get("timestamp"),
-                    "snippet": ev.text,
-                    "context": next((c[:1500] for c in stored_doc.get("chunks", []) if ev.text in c), None),
+                    "snippet": snippet,
+                    "context": next((c[:1500] for c in stored_doc.get("chunks", []) if snippet in c), None),
                     "confidence": ev.confidence,
                     "trust_tier": ev.source_trust_tier
                 })
@@ -686,6 +786,7 @@ class ComplianceAuditService:
                 "version": versions.get(doc_id),
                 "last_updated": doc.get("timestamp"),
                 "sections": len(doc.get("chunks", [])),
+                "superseded_by": (doc.get("metadata") or {}).get("superseded_by"),
             })
         return sorted(items, key=lambda d: d["title"].lower())
 
@@ -702,6 +803,7 @@ class ComplianceAuditService:
             "version": self._current_policy_versions(org_id).get(doc_id),
             "last_updated": doc.get("timestamp"),
             "url": meta.get("url"),
+            "superseded_by": meta.get("superseded_by"),
             "content": (doc.get("content") or "")[:200_000],
         }
 
@@ -713,16 +815,16 @@ class ComplianceAuditService:
                 counts[cid] = counts.get(cid, 0) + 1
         return counts
 
-    def set_document_category(self, doc_id: str, category_id: Optional[str], org_id: str) -> bool:
-        """Moves a policy into a category (None = uncategorized). False if the document is not this org's."""
+    def _set_metadata(self, doc_id: str, org_id: str, key: str, value: Optional[str]) -> bool:
+        """Sets (or clears, when value is None) one metadata key of this org's policy, in memory and in the store."""
         doc = _org_documents(org_id).get(doc_id)
         if doc is None:
             return False
         meta = dict(doc.get("metadata") or {})
-        if category_id:
-            meta["category_id"] = category_id
+        if value:
+            meta[key] = value
         else:
-            meta.pop("category_id", None)
+            meta.pop(key, None)
         doc["metadata"] = meta
         if SessionLocal is not None:
             db = SessionLocal()
@@ -735,11 +837,35 @@ class ComplianceAuditService:
                 db.close()
         return True
 
+    def set_document_category(self, doc_id: str, category_id: Optional[str], org_id: str) -> bool:
+        """Moves a policy into a category (None = uncategorized). False if the document is not this org's."""
+        return self._set_metadata(doc_id, org_id, "category_id", category_id)
+
+    def set_superseded_by(self, doc_id: str, replacement_id: Optional[str], org_id: str) -> None:
+        """
+        Marks a policy as replaced by another policy of the same organization (None = active again).
+        A superseded policy stays stored and visible but is never retrieved as evidence.
+        Raises ValueError for an unknown document, a self-reference, or a replacement that is itself superseded
+        by this policy (a loop would leave nothing active).
+        """
+        docs = _org_documents(org_id)
+        if doc_id not in docs:
+            raise ValueError("Policy not found.")
+        if replacement_id:
+            if replacement_id == doc_id:
+                raise ValueError("A policy cannot replace itself.")
+            if replacement_id not in docs:
+                raise ValueError("Replacement policy not found.")
+            if (docs[replacement_id].get("metadata") or {}).get("superseded_by") == doc_id:
+                raise ValueError("That policy is already replaced by this one.")
+        self._set_metadata(doc_id, org_id, "superseded_by", replacement_id)
+
     def delete_ground_truth_document(self, doc_id: str, org_id: str = DEFAULT_ORG_ID) -> DeleteDocumentResponse:
         """Deactivates and removes a ground truth document from authoritative retrieval."""
         if doc_id not in _org_documents(org_id):
             return DeleteDocumentResponse(doc_id=doc_id, status="NOT_FOUND", message=f"Policy '{doc_id}' was not found.")
         del INGESTED_DOCUMENTS_STORE[doc_id]
+        dense_index.delete_document(doc_id, org_id)
         
         # Also delete from Postgres if connected
         if SessionLocal is not None:
@@ -942,3 +1068,6 @@ class ComplianceAuditService:
 compliance_service = ComplianceAuditService()
 
 load_state_from_db()
+if settings.DENSE_RETRIEVAL and not os.environ.get("PYTEST_CURRENT_TEST") and "pytest" not in sys.modules:
+    import threading
+    threading.Thread(target=reindex_missing_documents, daemon=True, name="dense-reindex").start()
