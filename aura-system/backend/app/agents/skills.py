@@ -6,6 +6,7 @@ Contains deterministic and LLM-dependent helper functions used by verification a
 import re
 import json
 import logging
+from pathlib import Path
 from typing import List, Dict, Tuple, Optional, Literal, Any, Sequence
 from app.schemas.schemas import Claim, Evidence, VerificationResult, ReliabilityReport
 from app.core.llm import llm_client
@@ -41,10 +42,30 @@ def _stem(word: str) -> str:
     return word
 
 
+_COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,5})[\s\-]?(\d{2,4}[A-Za-z]?)\b")
+_NON_COURSE_PREFIXES = {
+    "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "SEPT", "OCT", "NOV", "DEC",
+    "WEEK", "PAGE", "PART", "RULE", "STEP", "TIER", "ITEM", "TERM", "FALL", "YEAR", "SEC",
+    "CHAP", "VER", "KVU", "USD", "GPA", "EST", "EDT", "PST", "UTC", "ID", "NO", "REF",
+}
+
+
+def extract_course_codes(text: str) -> set:
+    """Extract normalized course codes (e.g. 'CS 480', 'CS480', 'CS-480' -> 'cs480')."""
+    codes = set()
+    for dept, num in _COURSE_CODE_RE.findall(text):
+        if dept in _NON_COURSE_PREFIXES:
+            continue
+        codes.add(f"{dept.lower()}{num.lower()}")
+    return codes
+
+
 def content_terms(text: str) -> set:
-    """Lower-cased, lightly stemmed content words (stop words and bare numbers removed)."""
+    """Lower-cased, lightly stemmed content words (stop words and bare numbers removed, course codes preserved)."""
     words = re.findall(r"[a-z0-9]+", text.lower())
-    return {_stem(w) for w in words if w not in _STOP and not w.isdigit() and len(w) > 1}
+    terms = {_stem(w) for w in words if w not in _STOP and not w.isdigit() and len(w) > 1}
+    terms |= extract_course_codes(text)
+    return terms
 
 
 _NUM_WORDS = {
@@ -70,13 +91,96 @@ def _canon(num: str) -> str:
     return str(int(f)) if f.is_integer() else repr(f)
 
 
+def extract_full_dates(text: str) -> set:
+    """Extract normalized full calendar dates as (year, month, day) tuples."""
+    from datetime import date
+
+    lower = text.lower().replace(",", " ")
+    dates = set()
+    # ISO: YYYY-MM-DD
+    for m in re.finditer(r"\b(20\d{2})-(\d{2})-(\d{2})\b", lower):
+        try:
+            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            dates.add((d.year, d.month, d.day))
+        except ValueError:
+            pass
+    # Month Day Year: "September 2, 2025", "Sep. 2 2025"
+    for m in re.finditer(
+        r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\s+(20\d{2})\b",
+        lower,
+    ):
+        try:
+            d = date(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2)))
+            dates.add((d.year, d.month, d.day))
+        except ValueError:
+            pass
+    # Day Month Year: "2 September 2025", "20 Dec. 2025"
+    for m in re.finditer(
+        r"\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(20\d{2})\b",
+        lower,
+    ):
+        try:
+            d = date(int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1)))
+            dates.add((d.year, d.month, d.day))
+        except ValueError:
+            pass
+    return dates
+
+
+def detect_date_conflict(claim_text: str, evidence_passages: List[Evidence]) -> Optional[str]:
+    """
+    Detect a conflict between a single full calendar date in the claim and a single full
+    calendar date in the best-matching applicable evidence segment (same event/term scope).
+    Skips date ranges and ambiguous multi-date claims/passages.
+    """
+    # Only strip policy-effective qualifiers ("as of ...", "effective ..."), never event dates ("on ...").
+    clean_claim = re.sub(
+        r"\b(?:as of|effective)\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})\b[,\s]*",
+        "",
+        claim_text,
+        flags=re.IGNORECASE,
+    ).strip() or claim_text
+    claim_dates = extract_full_dates(clean_claim)
+    if len(claim_dates) != 1:
+        return None
+    c_date = next(iter(claim_dates))
+    c_terms = content_terms(clean_claim)
+    if not c_terms:
+        return None
+
+    best_seg = None
+    best_cov = 0.0
+    for ev in evidence_passages:
+        for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
+            if _term_scope_mismatch(claim_text, seg):
+                continue
+            cov = len(c_terms & content_terms(seg)) / len(c_terms)
+            if cov >= 0.45 and cov > best_cov:
+                seg_dates = extract_full_dates(seg)
+                if len(seg_dates) == 1:
+                    best_cov = cov
+                    best_seg = seg_dates
+    if best_seg is None:
+        return None
+    e_date = next(iter(best_seg))
+    if c_date != e_date:
+        c_iso = f"{c_date[0]:04d}-{c_date[1]:02d}-{c_date[2]:02d}"
+        e_iso = f"{e_date[0]:04d}-{e_date[1]:02d}-{e_date[2]:02d}"
+        return f"Date check: claim states {c_iso} but the evidence states {e_iso}."
+    return None
+
+
 def extract_values(text: str) -> set:
-    """Normalised comparable values: month-day dates, years, and plain numbers/amounts/percentages."""
+    """Normalised comparable values: month-day/ISO dates, years, and plain numbers/amounts/percentages."""
     lower = _numerals(text.lower().replace(",", ""))
     vals = set()
-    for m in re.finditer(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b", lower):
+    for m in re.finditer(r"\b(20\d{2})-(\d{2})-(\d{2})\b", lower):
+        vals.add(m.group(1))
+        vals.add(f"d{int(m.group(2))}-{int(m.group(3))}")
+    stripped = re.sub(r"\b20\d{2}-\d{2}-\d{2}\b", " ", lower)
+    for m in re.finditer(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b", stripped):
         vals.add(f"d{_MONTHS[m.group(1)]}-{int(m.group(2))}")
-    stripped = re.sub(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b", " ", lower)
+    stripped = re.sub(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b", " ", stripped)
     for num in re.findall(r"\b\d+(?:\.\d+)?\b", stripped):
         vals.add(_canon(num))
     return vals
@@ -173,19 +277,53 @@ def _antonym_conflict(a: str, b: str) -> bool:
     return any((r1 in la and r2 in lb) or (r2 in la and r1 in lb) for r1, r2 in _ANTONYMS)
 
 
-def compare_claim_to_segment(claim_text: str, segment: str) -> Tuple[Optional[str], float]:
+_TERM_YEAR_RE = re.compile(r"\b(fall|spring|summer|winter)(?:\s+semester)?\s+(20\d{2})\b", re.IGNORECASE)
+_WEEK_NUM_RE = re.compile(r"\bweek\s+(\d+)\b", re.IGNORECASE)
+_AS_OF_DATE_RE = re.compile(
+    r"\b(?:as of|effective|on)\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})\b[,\s]*",
+    re.IGNORECASE,
+)
+
+
+def _term_scope_mismatch(claim_text: str, segment: str) -> bool:
+    """Return True when both claim and segment specify a term+year (or week N) and they do not overlap."""
+    c_terms = {(t.lower(), y) for t, y in _TERM_YEAR_RE.findall(claim_text)}
+    s_terms = {(t.lower(), y) for t, y in _TERM_YEAR_RE.findall(segment)}
+    if c_terms and s_terms and not (c_terms & s_terms):
+        return True
+    c_weeks = set(_WEEK_NUM_RE.findall(claim_text))
+    s_weeks = set(_WEEK_NUM_RE.findall(segment))
+    return bool(c_weeks and s_weeks and not (c_weeks & s_weeks))
+
+
+def compare_claim_to_segment(
+    claim_text: str,
+    segment: str,
+    *,
+    min_coverage: float = MIN_COVERAGE,
+) -> Tuple[Optional[str], float]:
     """Returns (verdict, coverage). verdict is None when the segment does not address the claim."""
-    claim_terms = content_terms(claim_text)
+    # Only strip policy-effective qualifiers ("as of ...", "effective ..."), never event dates ("on ...").
+    clean_claim = re.sub(
+        r"\b(?:as of|effective)\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})\b[,\s]*",
+        "",
+        claim_text,
+        flags=re.IGNORECASE,
+    ).strip() or claim_text
+    claim_terms = content_terms(clean_claim)
     if not claim_terms:
         return None, 0.0
     shared = claim_terms & content_terms(segment)
     coverage = len(shared) / len(claim_terms)
-    if _antonym_conflict(claim_text, segment) and len(shared) >= 2:
+    if _term_scope_mismatch(claim_text, segment):
+        return None, coverage
+    if _antonym_conflict(clean_claim, segment) and len(shared) >= 2:
         return "contradicted", coverage
-    claim_vals, seg_vals = extract_values(claim_text), extract_values(segment)
+    claim_vals = extract_values(clean_claim)
+    seg_vals = extract_values(segment)
     # Three or more values all matching in one passage is strong evidence even when the wording differs
     # (a table row says "award per term usd", the claim says "pays").
-    needed = 0.4 if len(claim_vals) >= 3 and claim_vals <= seg_vals else MIN_COVERAGE
+    needed = 0.4 if len(claim_vals) >= 3 and claim_vals <= seg_vals else min_coverage
     if coverage < needed:
         return None, coverage
 
@@ -239,6 +377,10 @@ def assess_claim_against_evidence(claim_text: str, evidence: List[Evidence]) -> 
         close = [h for h in hits if h[0] >= top - 0.15]
         supported = [h[2] for h in close if h[1] == "supported"]
         contradicted = [h[2] for h in close if h[1] == "contradicted"]
+        contradicted_all = [h[2] for h in hits if h[1] == "contradicted"]
+        if supported and contradicted and set(supported) != set(contradicted):
+            both = sorted(set(supported) | set(contradicted))
+            return "contradicted", both, "Conflicting active policies: claim matches one policy but conflicts with another."
         if supported:
             return "supported", sorted(set(supported)), "Claim values match the matching policy passage."
         if contradicted:
@@ -282,6 +424,181 @@ def validate_llm_verdict(raw: str, retrieved_ids: List[str]) -> Optional[Tuple[s
     return verdict, conf, (cited or list(retrieved_ids)), rationale.strip()[:600]
 
 
+_SCOPE_QUALIFIERS = {"graduate", "athlet", "parking", "cafeteria", "laptop"}
+_NLI_CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache" / "nli" / "cross-encoder--nli-deberta-v3-xsmall"
+_NLI_SESSION_CACHE: Dict[str, Any] = {}
+
+
+def _load_nli_session() -> Optional[Tuple[Any, Any]]:
+    """Lazy-load local quantized DeBERTa NLI ONNX model if cached on disk (never downloads)."""
+    if "nli" in _NLI_SESSION_CACHE:
+        return _NLI_SESSION_CACHE["nli"]
+    model_path = _NLI_CACHE_DIR / "onnx" / "model_quint8_avx2.onnx"
+    tok_path = _NLI_CACHE_DIR / "tokenizer.json"
+    if not (model_path.is_file() and tok_path.is_file()):
+        _NLI_SESSION_CACHE["nli"] = None
+        return None
+    try:
+        import onnxruntime as ort  # type: ignore
+        from tokenizers import Tokenizer  # type: ignore
+
+        tok = Tokenizer.from_file(str(tok_path))
+        tok.enable_truncation(max_length=512)
+        sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+        _NLI_SESSION_CACHE["nli"] = (sess, tok)
+        return sess, tok
+    except Exception as exc:
+        logger.warning(f"NLI session load skipped: {exc}")
+        _NLI_SESSION_CACHE["nli"] = None
+        return None
+
+
+def predict_nli_entailment(
+    claim_text: str,
+    evidence_passages: List[Evidence],
+    *,
+    nli_confident_threshold: float = 0.70,
+    nli_neutral_threshold: float = 0.85,
+) -> Optional[Tuple[Literal["supported", "contradicted", "insufficient_evidence"], float, List[str], str]]:
+    """
+    Run local NLI cross-encoder on (evidence_segment, claim) pairs.
+    Returns a verdict tuple when NLI is confident (>=0.70), or None for borderline cases (handed to Ollama).
+    """
+    loaded = _load_nli_session()
+    if loaded is None:
+        return None
+    sess, tok = loaded
+    import numpy as np  # type: ignore
+
+    # Only strip policy-effective qualifiers ("as of ...", "effective ..."), never event dates ("on ...").
+    clean_claim = re.sub(
+        r"\b(?:as of|effective)\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})\b[,\s]*",
+        "",
+        claim_text,
+        flags=re.IGNORECASE,
+    ).strip() or claim_text
+    claim_terms = content_terms(clean_claim)
+    claim_vals = extract_values(clean_claim)
+    pairs: List[Tuple[str, str, str, bool]] = []
+    for ev in evidence_passages:
+        for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
+            if _term_scope_mismatch(claim_text, seg):
+                continue
+            st = content_terms(seg)
+            if (claim_terms & _SCOPE_QUALIFIERS) - st:
+                continue
+            cov = len(claim_terms & st) / len(claim_terms) if claim_terms else 0.0
+            vals_ok = bool(claim_vals) and cov >= 0.25 and claim_vals <= extract_values(seg)
+            if cov >= 0.45 or vals_ok:
+                pairs.append((ev.source_id, seg, clean_claim, vals_ok))
+    if not pairs:
+        return None
+
+    best_entail = (0.0, "", False)
+    best_contra = (0.0, "", False, 0.0)
+    max_neutral = 0.0
+    best_val_cov = 0.0
+    all_pair_vals: set[str] = set()
+    single_seg_has_all_vals = False
+    input_names = {inp.name for inp in sess.get_inputs()}
+    for src_id, premise, hypothesis, vals_ok in pairs:
+        seg_vals = extract_values(premise)
+        all_pair_vals |= seg_vals
+        if vals_ok:
+            single_seg_has_all_vals = True
+        enc = tok.encode(premise, hypothesis)
+        feed = {
+            "input_ids": np.array([enc.ids], dtype=np.int64),
+            "attention_mask": np.array([enc.attention_mask], dtype=np.int64),
+        }
+        if "token_type_ids" in input_names:
+            feed["token_type_ids"] = np.array([enc.type_ids], dtype=np.int64)
+        logits = sess.run(None, feed)[0][0]
+        exp_l = np.exp(logits - np.max(logits))
+        probs = exp_l / exp_l.sum()
+        # id2label: 0=contradiction, 1=entailment, 2=neutral
+        p_con, p_ent, p_neu = float(probs[0]), float(probs[1]), float(probs[2])
+        seg_cov = len(claim_terms & content_terms(premise)) / len(claim_terms) if claim_terms else 0.0
+        if vals_ok and p_con < 0.50 and seg_cov > best_val_cov:
+            best_val_cov = seg_cov
+        if p_con > best_contra[0]:
+            best_contra = (p_con, src_id, vals_ok, seg_cov)
+        if p_ent > best_entail[0]:
+            best_entail = (p_ent, src_id, vals_ok)
+        if p_neu > max_neutral:
+            max_neutral = p_neu
+
+    if best_entail[0] >= nli_confident_threshold and (best_entail[2] or best_contra[0] < nli_confident_threshold or best_entail[1] == best_contra[1]):
+        return "supported", round(best_entail[0], 3), [best_entail[1]], f"NLI entailment ({best_entail[0]:.2f}) from {best_entail[1]}"
+    if best_contra[0] >= nli_confident_threshold and best_contra[0] > best_entail[0]:
+        if best_val_cov > 0.0 and (not best_contra[2] or best_contra[3] < best_val_cov):
+            return None  # borderline: another applicable segment matches all claim values without contradicting
+        return "contradicted", round(best_contra[0], 3), [best_contra[1]], f"NLI contradiction ({best_contra[0]:.2f}) against {best_contra[1]}"
+    if best_entail[0] >= nli_confident_threshold:
+        return "supported", round(best_entail[0], 3), [best_entail[1]], f"NLI entailment ({best_entail[0]:.2f}) from {best_entail[1]}"
+    if max_neutral >= nli_neutral_threshold and best_entail[0] < 0.40 and best_contra[0] < 0.40:
+        # If the claim has multiple values split across separate retrieved passages, hand off to Ollama to judge jointly.
+        ev_all_vals = set().union(*(extract_values(e.text) for e in evidence_passages))
+        if len(claim_vals) >= 2 and not single_seg_has_all_vals and claim_vals <= ev_all_vals:
+            return None
+        # If a single applicable segment already contains all normalized claim values (e.g. "eighteen" == "18"),
+        # do not short-circuit to neutral without a second opinion.
+        if claim_vals and single_seg_has_all_vals:
+            return None
+        refs = [e.source_id for e in evidence_passages if e.source_id]
+        return "insufficient_evidence", round(max_neutral, 3), refs, f"NLI neutral ({max_neutral:.2f}) across retrieved evidence."
+    return None
+
+
+def _has_applicable_evidence(
+    claim_text: str,
+    evidence_passages: List[Evidence],
+    *,
+    min_applicable_cov: float = 0.45,
+) -> bool:
+    """Return True only if at least one retrieved segment plausibly addresses the claim's subject/population."""
+    # Only strip policy-effective qualifiers ("as of ...", "effective ..."), never event dates ("on ...").
+    clean_claim = re.sub(
+        r"\b(?:as of|effective)\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})\b[,\s]*",
+        "",
+        claim_text,
+        flags=re.IGNORECASE,
+    ).strip() or claim_text
+    claim_terms = content_terms(clean_claim)
+    if not claim_terms:
+        return False
+    claim_vals = extract_values(clean_claim)
+    all_ev_terms: set[str] = set()
+    by_source_terms: Dict[str, set] = {}
+    by_source_vals: Dict[str, set] = {}
+    max_cov = 0.0
+    value_matched = False
+    for ev in evidence_passages:
+        for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
+            if _term_scope_mismatch(claim_text, seg):
+                continue
+            st = content_terms(seg)
+            all_ev_terms |= st
+            by_source_terms.setdefault(ev.source_id, set()).update(st)
+            by_source_vals.setdefault(ev.source_id, set()).update(extract_values(seg))
+            cov = len(claim_terms & st) / len(claim_terms)
+            if cov > max_cov:
+                max_cov = cov
+            if claim_vals and cov >= 0.25 and claim_vals <= extract_values(seg):
+                value_matched = True
+    missing_qualifiers = (claim_terms & _SCOPE_QUALIFIERS) - all_ev_terms
+    if missing_qualifiers:
+        return False
+    # Allow compound claims when separate passages from the SAME policy source jointly cover >= 0.60 terms
+    # and have numeric values (allowing a different value as a possible contradiction).
+    same_source_compound = any(
+        len(claim_terms & st) / len(claim_terms) >= 0.60
+        and (not claim_vals or bool(by_source_vals[sid]))
+        for sid, st in by_source_terms.items()
+    )
+    return max_cov >= min_applicable_cov or value_matched or same_source_compound
+
+
 def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tuple[Literal["supported", "contradicted", "insufficient_evidence"], float, List[str], str]:
     """
     Determines whether evidence_passages semantically entail, contradict, or are neutral/insufficient for claim_text.
@@ -291,6 +608,25 @@ def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tupl
         return "insufficient_evidence", 0.0, [], "No evidence retrieved to verify claim."
 
     evidence_refs = [e.source_id for e in evidence_passages if e.source_id]
+    by_id = {e.source_id: e.confidence for e in evidence_passages}
+
+    rule_verdict, rule_refs, rule_rationale = assess_claim_against_evidence(claim_text, evidence_passages)
+    if rule_verdict == "contradicted" and rule_rationale.startswith("Conflicting active policies:"):
+        avg_conf = sum(by_id.get(r, 0.5) for r in rule_refs) / len(rule_refs)
+        return rule_verdict, round(avg_conf, 2), rule_refs, f"{rule_rationale} ({', '.join(rule_refs)})"
+
+    if not _has_applicable_evidence(claim_text, evidence_passages):
+        return (
+            "insufficient_evidence",
+            0.3,
+            evidence_refs,
+            f"Retrieved evidence in {', '.join(evidence_refs)} does not address the claim's subject or population.",
+        )
+
+    # NLI-first entailment; reserve Ollama for borderline cases
+    nli_res = predict_nli_entailment(claim_text, evidence_passages)
+    if nli_res is not None:
+        return nli_res
 
     # Try the local LLM; its output is untrusted and must pass validate_llm_verdict
     try:
@@ -518,6 +854,9 @@ def renormalize_weights(available_agents: Sequence[str], base_weights: Optional[
 def aggregate_verdicts(
     verifications: List[VerificationResult],
     base_weights: Optional[Dict[str, float]] = None,
+    *,
+    borderline_low: float = 0.5,
+    borderline_high: float = 0.8,
 ) -> ReliabilityReport:
     """
     Deterministic Evaluator aggregation logic as defined in Architecture.md and AGENTS.md §7.
@@ -573,9 +912,9 @@ def aggregate_verdicts(
 
     final_score = round(max(0.0, min(1.0, total_weighted_score)), 2)
 
-    if final_score >= 0.8:
+    if final_score >= borderline_high:
         bucket = "reliable"
-    elif final_score >= 0.5:
+    elif final_score >= borderline_low:
         bucket = "borderline"
     else:
         bucket = "unreliable"
@@ -610,10 +949,19 @@ def deterministic_check(claim_text: str, verdict: str, evidence_passages: List[E
     Only ever makes a 'supported' verdict stricter: contradicted when a number or day-type clearly differs,
     insufficient_evidence when a stated number is simply absent from the evidence. Returns (verdict, note).
     """
-    if verdict != "supported" or not evidence_passages:
+    if not evidence_passages:
+        return verdict, ""
+    if verdict not in ("supported", "insufficient_evidence"):
+        return verdict, ""
+    if verdict == "insufficient_evidence" and not _has_applicable_evidence(claim_text, evidence_passages):
         return verdict, ""
     ev_text = " ".join(e.text for e in evidence_passages).lower()
     claim_lower = claim_text.lower()
+
+    # Full calendar date conflict check (handles ISO, month names, abbreviations, cross-year dates)
+    date_note = detect_date_conflict(claim_text, evidence_passages)
+    if date_note:
+        return "contradicted", date_note
 
     # "10 business days" vs "10 calendar days": judged against the passage that best matches the claim,
     # so another policy's different day-type cannot excuse it.
@@ -636,7 +984,7 @@ def deterministic_check(claim_text: str, verdict: str, evidence_passages: List[E
     related = [e.text for e in evidence_passages if len(claim_terms & content_terms(e.text)) >= 2]
     if related:
         ev_text = " ".join(related).lower()
-    claim_vals = extract_values(claim_text)
+    claim_vals = extract_values(_AS_OF_DATE_RE.sub("", claim_text))
     ev_vals = extract_values(ev_text)
     missing = claim_vals - ev_vals
     if not missing:

@@ -15,7 +15,11 @@ import time
 from fractions import Fraction
 from pathlib import Path
 
+from typing import Optional
+
 from app.core.compliance_service import compliance_service
+from app.core.override_feedback import DEFAULT_CANDIDATES_PATH, load_approved_benchmark_cases
+from app.db.models import DEFAULT_ORG_ID
 from app.schemas.schemas import AuditReportRequest
 
 HERE = Path(__file__).parent
@@ -98,9 +102,10 @@ def _compute_slice_metrics(rows: list[dict]) -> dict:
     }
 
 
-def predict(claim: str) -> str:
+def predict(claim: str, org_id: str = DEFAULT_ORG_ID) -> str:
     report = compliance_service.audit_report(
-        AuditReportRequest(title="benchmark", domain="academic", document_text=claim)
+        AuditReportRequest(title="benchmark", domain="academic", document_text=claim),
+        org_id=org_id,
     )
     verdicts = [VERDICT_MAP.get(c["verdict"], "insufficient_evidence") for c in report.claims_breakdown]
     if not verdicts:
@@ -112,13 +117,20 @@ def predict(claim: str) -> str:
     return "insufficient_evidence"
 
 
-def run(cases_file: Path = CASES_FILE) -> dict:
-    compliance_service.sync_ground_truth_documents()
-    cases = json.loads(cases_file.read_text())["cases"]
+def run(
+    cases_file: Path = CASES_FILE,
+    *,
+    cases_override: Optional[list[dict]] = None,
+    org_id: str = DEFAULT_ORG_ID,
+) -> dict:
+    if org_id == DEFAULT_ORG_ID:
+        compliance_service.sync_ground_truth_documents()
+    cases = cases_override if cases_override is not None else json.loads(cases_file.read_text())["cases"]
     rows = []
     for c in cases:
+        case_org = c.get("org_id", org_id)
         t0 = time.perf_counter()
-        pred = predict(c["claim"])
+        pred = predict(c["claim"], org_id=case_org)
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         rows.append({
             **c,
@@ -246,7 +258,21 @@ def main() -> int:
     ap.add_argument("--update-baseline", action="store_true")
     ap.add_argument("--release-check", action="store_true", help="enforce strict SCOPE.md release thresholds (unrounded, >=100 cases)")
     ap.add_argument("--dataset", type=Path, default=None, help="override dataset path (for --release-check)")
+    ap.add_argument("--overrides", action="store_true", help="evaluate only approved reviewer-override candidates separately")
+    ap.add_argument("--overrides-file", type=Path, default=DEFAULT_CANDIDATES_PATH, help="override candidates JSON file")
+    ap.add_argument("--org-id", default=None, help="optional org_id filter for --overrides")
     args = ap.parse_args()
+
+    if args.overrides:
+        approved_cases = load_approved_benchmark_cases(out_path=args.overrides_file, org_id=args.org_id)
+        if not approved_cases:
+            print(f"No approved override candidates in {args.overrides_file}.")
+            return 0
+        result = run(cases_override=approved_cases, org_id=args.org_id or DEFAULT_ORG_ID)
+        print(json.dumps(result["metrics"], indent=2))
+        for e in result["errors"]:
+            print(f"MISS {e['id']} [{e['category']}]: expected={e['expected']} got={e['predicted']} | {e['claim']}")
+        return 0
 
     if args.release_check:
         dataset_path = args.dataset or RELEASE_HOLDOUT_FILE

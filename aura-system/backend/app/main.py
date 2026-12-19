@@ -187,9 +187,29 @@ def _export(req: AuditExportRequest, user: AuthenticatedUser):
 def _extract_policy_text(filename: str, data: bytes) -> str:
     """Readable text of an already-validated upload (PDFs are parsed, everything else is UTF-8 text)."""
     if filename.lower().endswith(".pdf"):
+        text = ""
         try:
-            import io, pypdf
-            text = "\n\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(data)).pages).strip()
+            import tempfile
+            from pathlib import Path
+            from app.retrieval.ingest import _extract_with_pypdf_fallback
+            with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
+                tmp.write(data)
+                tmp.flush()
+                doc = _extract_with_pypdf_fallback(Path(tmp.name), filename)
+                if doc and doc.text:
+                    text = doc.text.strip()
+                if not text:
+                    try:
+                        import pypdfium2 as pdfium  # type: ignore
+                        import pytesseract  # type: ignore
+                        pdf = pdfium.PdfDocument(tmp.name)
+                        ocr_pages = []
+                        for page in pdf:
+                            img = page.render(scale=2).to_pil()
+                            ocr_pages.append(pytesseract.image_to_string(img) or "")
+                        text = "\n\n".join(ocr_pages).strip()
+                    except Exception:
+                        text = ""
         except Exception:
             text = ""
         if not text:

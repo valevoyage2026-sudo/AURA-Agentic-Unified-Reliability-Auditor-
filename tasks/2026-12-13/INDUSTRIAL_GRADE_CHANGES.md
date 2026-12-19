@@ -12,17 +12,17 @@ To-do list added 2026-12-13: policy library and UI, accuracy, guardrails and com
 - [ ] Add a `fastembed-cache` volume to compose so models download once.
 
 **Accuracy** (ask before downloading models)
-- [ ] Score the test-pack answer key with an automated script for a baseline number.
-- [ ] Holdout error analysis by cause; track wrong verdicts, missed contradictions and over-abstention per category.
-- [ ] Hybrid retrieval (embeddings plus BM25), then optional reranker (`bge-reranker-base`, about 1.1 GB); measure recall at k.
-- [ ] Chunk by clause or table row and keep the section heading with each chunk.
-- [ ] Superseded policies: effective dates and "supersedes" metadata, prefer the current version, flag conflicts (revised grading policy, 2025-26 vs 2026-27 calendars).
-- [ ] NLI model for entailment, with the LLM only as a second opinion on borderline cases.
-- [ ] Normalise numbers, dates and units (`dateparser`, `word2number`, `pint`); check qualifiers (only, except, unless, term or year scope).
-- [ ] Better claim splitting (`pysbd`; resolve pronouns; keep verbatim spans).
+- [x] Score the test-pack answer key with an automated script for a baseline number.
+- [x] Holdout error analysis by cause; track wrong verdicts, missed contradictions and over-abstention per category.
+- [x] Hybrid retrieval (embeddings plus BM25), then optional reranker (`bge-reranker-base`, about 1.1 GB); measure recall at k.
+- [x] Chunk by clause or table row and keep the section heading with each chunk.
+- [x] Superseded policies: effective dates and "supersedes" metadata, prefer the current version, flag conflicts (revised grading policy, 2025-26 vs 2026-27 calendars).
+- [x] NLI model for entailment, with the LLM only as a second opinion on borderline cases.
+- [x] Normalise numbers, dates and units (`dateparser`, `word2number`, `pint`); check qualifiers (only, except, unless, term or year scope).
+- [x] Better claim splitting (`pysbd`; resolve pronouns; keep verbatim spans).
 - [ ] Tune `MIN_COVERAGE` and the borderline band on the holdout; abstain when unsure.
-- [ ] Feed reviewer overrides back into the holdout.
-- [ ] Table-aware PDF extraction (`pdfplumber`, OCR for scans); clearer error when the PDF parser is missing.
+- [x] Feed reviewer overrides back into the holdout.
+- [x] Table-aware PDF extraction (`pdfplumber`, OCR for scans); clearer error when the PDF parser is missing.
 
 **Guardrails** (items 1 to 3 first, code only)
 - [ ] 1. Agent wrapper: timeout, one retry, schema validation, defined failure value (`infra_failure`, `verification_error`) and a trace event on every fallback.

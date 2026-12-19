@@ -21,10 +21,10 @@ logger = logging.getLogger(__name__)
 # Heuristic Regex Patterns for Taxonomy Classification
 ABBREVIATIONS_AND_ORDINALS = re.compile(
     r'^(?:'
-    r'\d{1,3}'                             # Ordinal numbers: 1, 2, 10, 100
-    r'|[A-Za-z]'                           # Single letters: A, b, C
+    r'[A-Za-z]'                            # Single letters: A, b, C
     r'|[ivxIVX]{1,4}'                      # Roman numerals: i, ii, iii, iv, v, vi, IX
-    r'|Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|eg|ie|fig|no|vol|pp|etc|al|St' # Common abbreviations
+    r'|Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|eg|ie|fig|no|vol|pp|etc|al|St'
+    r'|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec'
     r')$',
     re.IGNORECASE
 )
@@ -228,6 +228,71 @@ def _is_abbreviation_or_ordinal(prefix_word: str) -> bool:
     return bool(ABBREVIATIONS_AND_ORDINALS.match(cleaned))
 
 
+_CLAUSE_VERB_RE = re.compile(
+    r'\b(?:is|are|was|were|be|been|has|have|had|can|may|must|shall|should|will|would|requires?|needs?|pays?|awards?|allows?|receives?|counts?|applies)\b',
+    re.IGNORECASE,
+)
+_QUALIFIER_LEAD_RE = re.compile(
+    r'^(?:unless|except|only\s+(?:if|when|after|before)|until|because|if|although|though|provided(?:\s+that)?|subject\s+to)\b',
+    re.IGNORECASE,
+)
+_COMPOUND_SEP_RE = re.compile(r'(?:;\s+|,\s+(?:and|while|whereas)\s+)', re.IGNORECASE)
+
+
+def _split_compound_clause(s_start: int, s_end: int, s_text: str) -> List[Tuple[int, int, str]]:
+    """Split a compound sentence into verbatim clause spans when both sides are independent clauses."""
+    m = _COMPOUND_SEP_RE.search(s_text)
+    if not m:
+        return [(s_start, s_end, s_text)]
+    left_raw = s_text[:m.start()]
+    right_raw = s_text[m.end():]
+    left = left_raw.rstrip()
+    right = right_raw.lstrip()
+    if not left or not right:
+        return [(s_start, s_end, s_text)]
+    if _QUALIFIER_LEAD_RE.match(right) or _QUALIFIER_LEAD_RE.match(left):
+        return [(s_start, s_end, s_text)]
+    if _CLAUSE_VERB_RE.match(right):
+        return [(s_start, s_end, s_text)]
+    if len(left.split()) < 4 or len(right.split()) < 4:
+        return [(s_start, s_end, s_text)]
+    if not (_CLAUSE_VERB_RE.search(left) and _CLAUSE_VERB_RE.search(right)):
+        return [(s_start, s_end, s_text)]
+    r_offset = len(s_text[:m.end()]) + (len(right_raw) - len(right))
+    return [
+        (s_start, s_start + len(left), left),
+        (s_start + r_offset, s_end, right),
+    ]
+
+
+_LEAD_PRONOUN_RE = re.compile(r'^(It|They)\b(?=\s+(?:is|are|was|were|has|have|can|may|must|will|requires?|allows?|pays?|awards?)\b)')
+_ANTECEDENT_RE = re.compile(
+    r'^((?:The|A|An)\s+[A-Z0-9][A-Za-z0-9\s\-/&]{1,50}?|[A-Z]{2,5}\s?\d{2,4}[A-Z]?)(?=\s+(?:is|are|was|were|has|have|can|may|must|will|requires?|allows?|pays?|awards?)\b)'
+)
+_CAP_ENTITY_RE = re.compile(r'\b(?:[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*|[A-Z]{2,5}\s?\d{2,4}[A-Z]?)\b')
+
+
+def resolve_pronouns(claims: List[Claim]) -> List[Claim]:
+    """
+    Populate `claim.resolved_text` when a leading pronoun has a single unambiguous antecedent
+    in the immediately preceding claim. Never alters `claim.text` or `claim.char_span`.
+    """
+    prev_text: Optional[str] = None
+    for claim in claims:
+        m_pron = _LEAD_PRONOUN_RE.match(claim.text)
+        if m_pron and prev_text:
+            m_ant = _ANTECEDENT_RE.match(prev_text)
+            # Check for ambiguity: if the prior sentence names multiple distinct capitalized entities, skip.
+            entities = [e for e in _CAP_ENTITY_RE.findall(prev_text) if e.lower() not in ("the", "in", "on", "for", "at")]
+            if m_ant and len(set(entities)) <= 1:
+                antecedent = m_ant.group(1).strip()
+                pron = m_pron.group(1)
+                if pron == "It" or (pron == "They" and antecedent.lower().endswith("s")):
+                    claim.resolved_text = f"{antecedent}{claim.text[len(pron):]}"
+        prev_text = claim.resolved_text or claim.text
+    return claims
+
+
 def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
     """
     Extracts candidate sentence/clause spans while strictly preserving verbatim substring offsets.
@@ -247,8 +312,13 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
         punc_start, punc_end = match.span()
         preceding_word = _get_preceding_word(text, punc_start)
 
-        # Skip splitting if punctuation follows an ordinal prefix (1., 2.) or abbreviation
-        if punc_end < n and _is_abbreviation_or_ordinal(preceding_word):
+        # Skip splitting if punctuation follows a line-start ordinal prefix (1., 2.) or abbreviation
+        is_line_ordinal = bool(
+            preceding_word.isdigit()
+            and len(preceding_word) <= 3
+            and re.search(r'(?:^|\n)\s*' + re.escape(preceding_word) + r'$', text[:punc_start])
+        )
+        if punc_end < n and (is_line_ordinal or _is_abbreviation_or_ordinal(preceding_word)):
             continue
 
         raw_span = text[curr_start:punc_end]
@@ -299,9 +369,9 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
             p1_text = citation_prefix_match.group(1)
             p2_text = citation_prefix_match.group(2)
             spans.append((s_start, s_start + len(p1_text), p1_text))
-            spans.append((s_start + len(p1_text), s_end, p2_text))
+            spans.extend(_split_compound_clause(s_start + len(p1_text), s_end, p2_text))
         else:
-            spans.append((s_start, s_end, s_text))
+            spans.extend(_split_compound_clause(s_start, s_end, s_text))
 
     return spans
 
@@ -372,7 +442,7 @@ def decompose_claims(text: str) -> List[Claim]:
                 )
             ]
 
-        return claims
+        return resolve_pronouns(claims)
 
     except Exception:
         # Robust fallback on unexpected errors during parsing
