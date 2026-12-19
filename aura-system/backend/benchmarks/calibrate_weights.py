@@ -473,9 +473,325 @@ def _print_section(title: str, section: Dict[str, Any]) -> None:
 
 
 def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--thresholds", action="store_true", help="sweep MIN_COVERAGE and borderline thresholds")
+    ap.add_argument(
+        "--dataset",
+        type=Path,
+        default=BACKEND_DIR / "benchmarks" / "academic_holdout.json",
+        help="labeled dataset for --thresholds",
+    )
+    args = ap.parse_args()
+
+    if args.thresholds:
+        res = sweep_thresholds(args.dataset)
+        print(f"Dataset: {args.dataset} ({res['total_cases']} cases)")
+        print(
+            f"{'Config':<26} | {'MinCov':<6} | {'NLI':<5} | {'Neu':<5} | {'Band':<9} | "
+            f"{'Acc':<6} | {'MacF1':<6} | {'ConRec':<6} | {'FCR':<6} | {'OAR':<6} | {'Abst':<6} | {'Rerank'}"
+        )
+        print("-" * 130)
+        for r in res["results"]:
+            c = r["config"]
+            band = f"{c['borderline_low']:.2f}-{c['borderline_high']:.2f}"
+            print(
+                f"{c['name']:<26} | {c['min_coverage']:<6.2f} | {c['nli_confident_threshold']:<5.2f} | "
+                f"{c['nli_neutral_threshold']:<5.2f} | {band:<9} | {r['accuracy']:<6.3f} | {r['macro_f1']:<6.3f} | "
+                f"{r['conflict_recall']:<6.3f} | {r['false_contradiction_rate']:<6.3f} | "
+                f"{r['over_abstention_rate']:<6.3f} | {r['abstention_rate']:<6.3f} | {r['rerank_status']}"
+            )
+        print("Recommended:", res["recommended"])
+        return
+
     report = run_calibration()
     _print_section("1. UNIVERSITY BENCHMARKS (data/university_benchmarks.json)", report["university_benchmarks"])
     _print_section("2. FIXTURE VALIDATION (Hand-Authored Multi-Agent Cases)", report["fixture_validation"])
+
+
+@dataclass(frozen=True)
+class ThresholdConfig:
+    """Configurable threshold set (does not alter production defaults)."""
+
+    name: str
+    min_coverage: float = 0.60
+    min_applicable_cov: float = 0.45
+    nli_confident_threshold: float = 0.70
+    nli_neutral_threshold: float = 0.85
+    rerank_low: float = 0.45
+    rerank_high: float = 0.65
+    borderline_low: float = 0.50
+    borderline_high: float = 0.80
+
+
+def build_threshold_grid() -> List[ThresholdConfig]:
+    """Candidate MIN_COVERAGE, NLI, rerank band, and final borderline band configs (includes production default)."""
+    configs: List[ThresholdConfig] = [ThresholdConfig(name="production_default")]
+    for min_cov in (0.45, 0.55, 0.60, 0.70):
+        for nli_conf, nli_neu in ((0.60, 0.80), (0.70, 0.85), (0.75, 0.90)):
+            if (min_cov, nli_conf, nli_neu) == (0.60, 0.70, 0.85):
+                continue
+            configs.append(
+                ThresholdConfig(
+                    name=f"cov{min_cov:.2f}_nli{nli_conf:.2f}_neu{nli_neu:.2f}",
+                    min_coverage=min_cov,
+                    nli_confident_threshold=nli_conf,
+                    nli_neutral_threshold=nli_neu,
+                )
+            )
+    # Borderline bucket band variations (affect aggregate_verdicts)
+    for b_low, b_high in ((0.40, 0.75), (0.50, 0.85), (0.55, 0.80)):
+        configs.append(
+            ThresholdConfig(
+                name=f"band_{b_low:.2f}_{b_high:.2f}",
+                borderline_low=b_low,
+                borderline_high=b_high,
+            )
+        )
+    # Rerank band variations (affect FactVerificationAgent rerank trigger; never downloads models)
+    for r_low, r_high in ((0.35, 0.70), (0.50, 0.60)):
+        configs.append(
+            ThresholdConfig(
+                name=f"rerank_{r_low:.2f}_{r_high:.2f}",
+                rerank_low=r_low,
+                rerank_high=r_high,
+            )
+        )
+    return configs
+
+
+def compute_threshold_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Compute Accuracy, Macro F1, Conflict Recall, FCR, OAR, and Abstention Rate."""
+    labels = ("supported", "contradicted", "insufficient_evidence")
+    total = len(rows)
+    correct = sum(r["expected"] == r["predicted"] for r in rows)
+
+    f1s: List[float] = []
+    recalls: Dict[str, float] = {}
+    for lab in labels:
+        tp = sum(r["expected"] == lab and r["predicted"] == lab for r in rows)
+        fp = sum(r["expected"] != lab and r["predicted"] == lab for r in rows)
+        fn = sum(r["expected"] == lab and r["predicted"] != lab for r in rows)
+        prec = tp / (tp + fp) if (tp + fp) else 0.0
+        rec = tp / (tp + fn) if (tp + fn) else 0.0
+        recalls[lab] = rec
+        f1s.append((2 * prec * rec / (prec + rec)) if (prec + rec) else 0.0)
+
+    not_contra = [r for r in rows if r["expected"] != "contradicted"]
+    not_insuff = [r for r in rows if r["expected"] != "insufficient_evidence"]
+    false_contra = sum(r["predicted"] == "contradicted" for r in not_contra)
+    over_abstain = sum(r["predicted"] == "insufficient_evidence" for r in not_insuff)
+    abstained = sum(r["predicted"] == "insufficient_evidence" for r in rows)
+
+    return {
+        "cases": total,
+        "accuracy": round(correct / total, 4) if total else 0.0,
+        "macro_f1": round(sum(f1s) / len(f1s), 4) if f1s else 0.0,
+        "conflict_recall": round(recalls["contradicted"], 4),
+        "false_contradiction_rate": round(false_contra / len(not_contra), 4) if not_contra else 0.0,
+        "over_abstention_rate": round(over_abstain / len(not_insuff), 4) if not_insuff else 0.0,
+        "abstention_rate": round(abstained / total, 4) if total else 0.0,
+    }
+
+
+def recompute_case_decision(
+    signal: Dict[str, Any],
+    cfg: ThresholdConfig,
+    reranker_fn: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Recompute verdict, confidence, reliability bucket, and rerank status for `cfg`.
+    Never downloads a reranker model: if a confidence falls inside [rerank_low, rerank_high]
+    and no reranker is already cached/supplied, reports rerank_status="unevaluated".
+    """
+    from app.agents.skills import (
+        _BGE_RERANKER_CACHE,
+        _has_applicable_evidence,
+        aggregate_verdicts,
+        compare_claim_to_segment,
+        deterministic_check,
+        predict_nli_entailment,
+        split_segments,
+    )
+
+    claim_text: str = signal["claim"]
+    evidence: List[Evidence] = signal["evidence"]
+    rerank_status = "not_triggered"
+    if not evidence:
+        return {"verdict": "insufficient_evidence", "confidence": 0.0, "bucket": "unresolved", "rerank_status": rerank_status}
+
+    if signal.get("policy_conflict"):
+        verdict, confidence = "contradicted", 0.9
+    elif not _has_applicable_evidence(claim_text, evidence, min_applicable_cov=cfg.min_applicable_cov):
+        verdict, confidence = "insufficient_evidence", 0.3
+    else:
+        nli_res = predict_nli_entailment(
+            claim_text,
+            evidence,
+            nli_confident_threshold=cfg.nli_confident_threshold,
+            nli_neutral_threshold=cfg.nli_neutral_threshold,
+        )
+        if nli_res is not None:
+            verdict, confidence = nli_res[0], nli_res[1]
+        elif signal.get("llm_verdict"):
+            verdict = signal["llm_verdict"]
+            confidence = float(signal.get("llm_confidence", 0.6))
+        else:
+            hits = []
+            for ev in evidence:
+                for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
+                    v, cov = compare_claim_to_segment(claim_text, seg, min_coverage=cfg.min_coverage)
+                    if v:
+                        hits.append((cov, v, ev.confidence))
+            if not hits:
+                verdict, confidence = "insufficient_evidence", 0.3
+            else:
+                hits.sort(key=lambda x: -x[0])
+                verdict, confidence = hits[0][1], float(hits[0][2])
+
+        if cfg.rerank_low <= confidence <= cfg.rerank_high:
+            has_reranker = reranker_fn is not None or bool(_BGE_RERANKER_CACHE)
+            if not has_reranker:
+                rerank_status = "unevaluated"
+            elif reranker_fn is not None:
+                reranked = reranker_fn(claim_text, evidence)
+                rerank_status = "evaluated"
+                if reranked and reranked != evidence:
+                    nli2 = predict_nli_entailment(
+                        claim_text,
+                        reranked,
+                        nli_confident_threshold=cfg.nli_confident_threshold,
+                        nli_neutral_threshold=cfg.nli_neutral_threshold,
+                    )
+                    if nli2 is not None:
+                        verdict, confidence = nli2[0], nli2[1]
+
+    final_v, note = deterministic_check(claim_text, verdict, evidence)
+    if note:
+        confidence = min(confidence, 0.5) if final_v == "insufficient_evidence" else max(confidence, 0.9)
+
+    report = aggregate_verdicts(
+        [
+            VerificationResult(
+                claim_id=str(signal.get("id", "c")),
+                agent="fact",
+                verdict=final_v,
+                confidence=confidence,
+                evidence_refs=[e.source_id for e in evidence if e.source_id],
+                rationale="calibration",
+            )
+        ],
+        borderline_low=cfg.borderline_low,
+        borderline_high=cfg.borderline_high,
+    )
+    return {
+        "verdict": final_v,
+        "confidence": confidence,
+        "bucket": report.bucket,
+        "rerank_status": rerank_status,
+    }
+
+
+def recompute_case_verdict(signal: Dict[str, Any], cfg: ThresholdConfig) -> str:
+    """Recompute verdict from captured intermediate evidence/NLI/LLM/numeric signals for `cfg`."""
+    return recompute_case_decision(signal, cfg)["verdict"]
+
+
+def capture_threshold_signals(cases_file: Path) -> List[Dict[str, Any]]:
+    """Capture retrieved evidence, coverage, and baseline signals once per case."""
+    from app.agents.skills import assess_claim_against_evidence, content_terms
+    from app.core.compliance_service import compliance_service
+
+    compliance_service.sync_ground_truth_documents()
+    raw = json.loads(cases_file.read_text(encoding="utf-8"))
+    cases = raw.get("cases", [])
+    signals: List[Dict[str, Any]] = []
+    for c in cases:
+        ev = compliance_service.find_policy_evidence(c["claim"], org_id="default")
+        c_terms = content_terms(c["claim"])
+        max_cov = max((len(c_terms & content_terms(e.text)) / len(c_terms) for e in ev), default=0.0) if c_terms else 0.0
+        rv, _, rrat = assess_claim_against_evidence(c["claim"], ev) if ev else ("insufficient_evidence", [], "")
+        signals.append({
+            "id": c["id"],
+            "claim": c["claim"],
+            "expected": c["expected"],
+            "evidence": ev,
+            "max_coverage": round(max_cov, 4),
+            "policy_conflict": rv == "contradicted" and rrat.startswith("Conflicting active policies:"),
+            "llm_verdict": None,
+        })
+    return signals
+
+
+def evaluate_threshold_config(
+    signals: List[Dict[str, Any]],
+    cfg: ThresholdConfig,
+    reranker_fn: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Score one ThresholdConfig over pre-captured signals."""
+    decisions = [recompute_case_decision(s, cfg, reranker_fn=reranker_fn) for s in signals]
+    rows = [
+        {"id": s["id"], "expected": s["expected"], "predicted": d["verdict"]}
+        for s, d in zip(signals, decisions)
+    ]
+    metrics = compute_threshold_metrics(rows)
+    bucket_counts: Dict[str, int] = {}
+    rerank_unevaluated = 0
+    rerank_evaluated = 0
+    for d in decisions:
+        b = d["bucket"]
+        bucket_counts[b] = bucket_counts.get(b, 0) + 1
+        if d["rerank_status"] == "unevaluated":
+            rerank_unevaluated += 1
+        elif d["rerank_status"] == "evaluated":
+            rerank_evaluated += 1
+    if rerank_unevaluated:
+        rerank_summary = f"unevaluated ({rerank_unevaluated} in band)"
+    elif rerank_evaluated:
+        rerank_summary = f"evaluated ({rerank_evaluated} in band)"
+    else:
+        rerank_summary = "not_triggered"
+    return {
+        "config": {
+            "name": cfg.name,
+            "min_coverage": cfg.min_coverage,
+            "min_applicable_cov": cfg.min_applicable_cov,
+            "nli_confident_threshold": cfg.nli_confident_threshold,
+            "nli_neutral_threshold": cfg.nli_neutral_threshold,
+            "rerank_low": cfg.rerank_low,
+            "rerank_high": cfg.rerank_high,
+            "borderline_low": cfg.borderline_low,
+            "borderline_high": cfg.borderline_high,
+        },
+        "bucket_counts": bucket_counts,
+        "rerank_status": rerank_summary,
+        **metrics,
+    }
+
+
+def sweep_thresholds(
+    cases_file: Path = BACKEND_DIR / "benchmarks" / "academic_holdout.json",
+    grid: Optional[List[ThresholdConfig]] = None,
+    signals: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Sweep threshold configurations without modifying production defaults."""
+    sigs = signals if signals is not None else capture_threshold_signals(cases_file)
+    cfgs = grid if grid is not None else build_threshold_grid()
+    results = [evaluate_threshold_config(sigs, cfg) for cfg in cfgs]
+    results.sort(key=lambda r: (-r["accuracy"], -r["macro_f1"], r["false_contradiction_rate"], r["over_abstention_rate"]))
+
+    recommended = None
+    if len(sigs) >= 20 and results:
+        top = results[0]
+        if top["false_contradiction_rate"] <= 0.05:
+            recommended = top["config"]
+
+    return {
+        "total_cases": len(sigs),
+        "results": results,
+        "recommended": recommended,
+    }
 
 
 if __name__ == "__main__":

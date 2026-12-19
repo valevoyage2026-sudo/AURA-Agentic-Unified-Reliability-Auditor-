@@ -152,6 +152,23 @@ AURA maintains an automated test suite of **74 passing tests** across **10 modul
 3. **Empty-Evidence Invariant:**
    Guarantees that an absence of evidence results strictly in `INSUFFICIENT_EVIDENCE`, never in a fabricated `CONTRADICTED` verdict.
 
+### 2.3 Benchmark & Release Metrics
+
+> **Note:** Diagnostic/development results below were measured on commit `d537c82` in deterministic in-memory fallback mode (Ollama unreachable). The 100+ independent holdout is still pending human authoring and ≥20% second-person review.
+
+| Dataset | Scope | Cases | Accuracy | False Contra | Fabrication | Over-Abstain | p95 Latency |
+|---|---|---|---|---|---|---|---|
+| `academic_cases.json` | Development (tuned) | 44 | 95.5% (42/44) | 0.0% (0/26) | 0.0% (0/8) | 5.6% (2/36) | 7.32 ms |
+| `academic_holdout.json` | Development (earlier holdout) | 20 | 80.0% (16/20) | 0.0% (0/13) | 0.0% (0/3) | 23.5% (4/17) | 6.98 ms |
+| `academic_independent_holdout.json` | Release gate (`SCOPE.md` targets) | Pending (0/100+) | Target `>= 90%` | Target `<= 2%` | Target `0%` | Target `<= 10%` | Target `<= 10 s` |
+
+Reproduce from `aura-system/backend/`:
+```bash
+python -m benchmarks.run_benchmark --check         # 44 tuned cases (dev baseline)
+python -m benchmarks.run_benchmark --holdout       # 20 earlier holdout cases (report only)
+python -m benchmarks.run_benchmark --release-check # fails until >=100 reviewed independent cases pass
+```
+
 ---
 
 ## 3. Tests Performed by Use Case (UI & User Journeys)

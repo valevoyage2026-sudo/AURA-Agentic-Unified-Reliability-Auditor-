@@ -232,6 +232,32 @@ def load_state_from_db() -> Dict[str, int]:
 
 
 
+_ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+_TEXT_DATE_RE = re.compile(
+    r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2}),?\s+(20\d{2})\b",
+    re.IGNORECASE,
+)
+_MONTH_NUM = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+
+
+def _extract_claim_date(text: str) -> Optional[str]:
+    """Extract an explicit calendar date (YYYY-MM-DD) from a claim, if present."""
+    m_iso = _ISO_DATE_RE.search(text)
+    if m_iso:
+        return m_iso.group(1)
+    m_txt = _TEXT_DATE_RE.search(text)
+    if m_txt:
+        mon = _MONTH_NUM[m_txt.group(1)[:3].lower()]
+        day = int(m_txt.group(2))
+        year = int(m_txt.group(3))
+        if 1 <= day <= 31:
+            return f"{year:04d}-{mon:02d}-{day:02d}"
+    return None
+
+
 class ComplianceAuditService:
     """
     Service layer providing document ingestion, high-stakes report compliance auditing,
@@ -420,15 +446,24 @@ class ComplianceAuditService:
         if not claim_terms:
             return []
         claim_vals = extract_values(claim_text)
+        claim_date = _extract_claim_date(claim_text)
+        org_docs = _org_documents(org_id)
         # Candidate segments from the org's policies (injection-carrying passages are never served).
         cands: List[tuple] = []
-        for doc_id, doc in _org_documents(org_id).items():
+        for doc_id, doc in org_docs.items():
             if domain and doc["domain"] not in (domain, "general"):
                 continue
-            if category_ids and (doc.get("metadata") or {}).get("category_id") not in category_ids:
+            meta = doc.get("metadata") or {}
+            if category_ids and meta.get("category_id") not in category_ids:
                 continue
-            if (doc.get("metadata") or {}).get("superseded_by"):
-                continue  # replaced by a newer policy: never evidence
+            eff = meta.get("effective_date")
+            if claim_date and eff and claim_date < eff:
+                continue  # not yet effective on the claimed date
+            sup_by = meta.get("superseded_by")
+            if sup_by:
+                rep_eff = ((org_docs.get(sup_by) or {}).get("metadata") or {}).get("effective_date")
+                if not (claim_date and rep_eff and claim_date < rep_eff):
+                    continue  # replaced by a newer policy: never evidence
             for seg in _doc_segments(doc):
                 cands.append((doc_id, seg, content_terms(seg), doc["source_trust_tier"], doc.get("timestamp")))
         if not cands:
@@ -504,7 +539,8 @@ class ComplianceAuditService:
         
         # Synthetic evidence matching across ingested documents or inline references
         for claim in claims:
-            matched_evidence = self.find_policy_evidence(claim.text, org_id, domain=request.domain, category_ids=request.category_ids)
+            query_text = claim.resolved_text or claim.text
+            matched_evidence = self.find_policy_evidence(query_text, org_id, domain=request.domain, category_ids=request.category_ids)
 
             # Run appropriate agent verification (guarded: timeout, retry, defined fallback)
             def on_event(name, payload):
@@ -522,7 +558,8 @@ class ComplianceAuditService:
             if c_res.verdict == "contradicted":
                 verifications.append(c_res)
                 v_res.verdict = "contradicted"
-                v_res.rationale = f"Contradiction flagged by Logic Agent: {c_res.rationale}"
+                if "Conflicting active policies" not in (v_res.rationale or ""):
+                    v_res.rationale = f"Contradiction flagged by Logic Agent: {c_res.rationale}"
             
             # Build evidence details with human-readable titles & URLs
             evidence_details = []
@@ -547,7 +584,16 @@ class ComplianceAuditService:
             if v_res.verdict == "supported":
                 human_exp = f"Why this score ({conf_pct})? Verified and awarded a high reliability score of {conf_pct} because the claim directly matches passage text in {sources_summary} with zero logical or numeric contradictions."
             elif v_res.verdict == "contradicted":
-                human_exp = f"Why this score ({conf_pct})? Flagged with a low reliability score of {conf_pct} because stated numbers, dates, or factual metrics directly conflict with evidence from {sources_summary}."
+                if "Conflicting active policies" in (v_res.rationale or ""):
+                    conflict_titles = ", ".join(
+                        e["title"] for e in evidence_details if e["source_id"] in (v_res.evidence_refs or [])
+                    ) or sources_summary
+                    human_exp = (
+                        f"Why this score ({conf_pct})? Flagged as a policy conflict because two applicable "
+                        f"active policies disagree ({conflict_titles})."
+                    )
+                else:
+                    human_exp = f"Why this score ({conf_pct})? Flagged with a low reliability score of {conf_pct} because stated numbers, dates, or factual metrics directly conflict with evidence from {sources_summary}."
             elif v_res.verdict == "weak_attribution":
                 human_exp = f"Why this score ({conf_pct})? Assigned a moderate score of {conf_pct} because {sources_summary} is topically relevant but lacks passage-level proof."
             else:
@@ -1063,6 +1109,27 @@ class ComplianceAuditService:
             }
         finally:
             db.close()
+
+    def export_reviewed_overrides(
+        self,
+        org_id: str = DEFAULT_ORG_ID,
+        out_path: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Export persisted reviewer overrides for one organization into deduplicated candidates."""
+        from app.core.override_feedback import (
+            DEFAULT_CANDIDATES_PATH,
+            collect_override_candidates_from_db,
+            export_override_candidates,
+        )
+
+        if SessionLocal is None:
+            raise RuntimeError("audit store unavailable")
+        db = SessionLocal()
+        try:
+            candidates = collect_override_candidates_from_db(db, org_id=org_id)
+        finally:
+            db.close()
+        return export_override_candidates(candidates, out_path=out_path or DEFAULT_CANDIDATES_PATH)
 
 
 compliance_service = ComplianceAuditService()

@@ -52,3 +52,14 @@ qdrant_storage/
 
 # Local test credentials (never commit)
 TEST_CREDENTIALS.md
+
+# AI model caches
+aura-system/backend/.cache/
+
+# Frontend caches
+aura-system/frontend/.vite_cache/
+aura-system/frontend/.vite_cache_dev/
+
+# Generated evaluation results
+aura-system/backend/eval_result*.json
+aura-system/backend/eval_trial*.json
