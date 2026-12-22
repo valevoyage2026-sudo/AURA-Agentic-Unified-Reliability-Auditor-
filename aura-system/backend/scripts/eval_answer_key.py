@@ -39,8 +39,8 @@ CASES = [
     ("Q20-", "Tuition is $625 per credit for loads below 12 or above 18 credits.", "conflict"),
     ("Q22+", "A fee waiver may cover 50% of the term's tuition or $2,500, whichever is less.", "match"),
     ("Q22-", "A fee waiver may cover 100% of the term's tuition.", "conflict"),
-    ("Q24+", "The late return fee is $5.00 per day, up to a maximum of $100.00.", "match"),
-    ("Q24-", "The late return fee is $25.00 per day, with no maximum.", "conflict"),
+    ("Q24+", "The overdue fine for a laptop from the library is $5.00 per day, up to a maximum of $100.00.", "match"),
+    ("Q24-", "The overdue fine for a laptop from the library is $25.00 per day, with no maximum.", "conflict"),
     ("Q28+", "Up to 15% similarity is accepted in a thesis without further review.", "match"),
     ("Q28-", "Up to 40% similarity is accepted in a thesis without further review.", "conflict"),
     ("Q30n", "Quiet hours in the residence halls begin at 10:00 p.m.", "not_covered"),
@@ -64,6 +64,9 @@ def main():
     ap.add_argument("--skip-ingest", action="store_true")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--out", default="eval_result.json")
+    ap.add_argument("--cases", help="JSON file of [id, statement, label, category] rows (default: the built-in answer-key cases)")
+    ap.add_argument("--max-wrong", type=int, help="exit 1 if more than this many wrong-direction verdicts (CI gate)")
+    ap.add_argument("--min-accuracy", type=float, help="exit 1 if accuracy is below this fraction (CI gate)")
     a = ap.parse_args()
     s = requests.Session()
 
@@ -93,9 +96,11 @@ def main():
     if old_id and new_id:
         s.patch(f"{a.base}/v1/documents/ground_truth/{old_id}/supersession", json={"superseded_by": new_id})
 
-    cases = CASES[: a.limit] if a.limit else CASES
+    cases = [tuple(c) for c in json.loads(Path(a.cases).read_text())] if a.cases else CASES
+    cases = cases[: a.limit] if a.limit else cases
     rows, lat = [], []
-    for cid, text, label in cases:
+    for cid, text, label, *rest in cases:
+        category = rest[0] if rest else label
         t = time.time()
         r = s.post(f"{a.base}/v1/audit/report", json={"document_text": text, "domain": "academic", "title": cid}, timeout=300)
         dt = time.time() - t
@@ -104,12 +109,12 @@ def main():
             time.sleep(float(r.headers.get("Retry-After", 10)))
             r = s.post(f"{a.base}/v1/audit/report", json={"document_text": text, "domain": "academic", "title": cid}, timeout=300)
         if r.status_code != 200:
-            rows.append({"id": cid, "label": label, "got": f"HTTP {r.status_code}", "ok": False, "text": text, "s": dt})
+            rows.append({"id": cid, "label": label, "cat": category, "got": f"HTTP {r.status_code}", "ok": False, "text": text, "s": dt})
             continue
         verdicts = [c["verdict"] for c in r.json()["claims_breakdown"]]
         got = ("contradicted" if "contradicted" in verdicts else "supported" if verdicts and all(v == "supported" for v in verdicts)
                else "insufficient_evidence")
-        rows.append({"id": cid, "label": label, "got": got, "verdicts": verdicts, "ok": got in OK[label], "text": text, "s": round(dt, 1)})
+        rows.append({"id": cid, "label": label, "cat": category, "got": got, "verdicts": verdicts, "ok": got in OK[label], "text": text, "s": round(dt, 1)})
         print(f"{'ok ' if rows[-1]['ok'] else 'BAD'} {cid:5} want={label:11} got={got:22} {dt:4.1f}s")
 
     n = len(rows)
@@ -118,9 +123,27 @@ def main():
         sub = [r for r in rows if r["label"] == label]
         if sub:
             print(f"  {label:11} {sum(r['ok'] for r in sub)}/{len(sub)}", dict(Counter(r["got"] for r in sub if not r["ok"])))
+    # Wrong direction = the opposite verdict (or any verdict on a not-covered statement); everything else missed is an abstention.
+    def wrong(r):
+        return (r["label"] == "match" and r["got"] == "contradicted") or (r["label"] == "conflict" and r["got"] == "supported") \
+            or (r["label"] == "not_covered" and r["got"] in ("supported", "contradicted"))
+    bad_dir = [r for r in rows if wrong(r)]
+    print(f"\nwrong-direction {len(bad_dir)}  safe abstentions {sum(1 for r in rows if not r['ok'] and not wrong(r))}")
+    for r in bad_dir:
+        print(f"  WRONG {r['id']} want={r['label']} got={r['got']}: {r['text'][:90]}")
+    cats = sorted({r["cat"] for r in rows})
+    if len(cats) > 3:
+        print("per category (ok/total, wrong-direction):")
+        for c in cats:
+            sub = [r for r in rows if r["cat"] == c]
+            print(f"  {c:14} {sum(r['ok'] for r in sub):2}/{len(sub):2}  wrong {sum(wrong(r) for r in sub)}")
     lat.sort()
     print(f"latency p50 {lat[len(lat)//2]:.1f}s  p95 {lat[int(len(lat)*0.95)-1]:.1f}s")
     Path(a.out).write_text(json.dumps(rows, indent=1))
+    fail = (a.max_wrong is not None and len(bad_dir) > a.max_wrong) or \
+           (a.min_accuracy is not None and sum(r["ok"] for r in rows) / max(n, 1) < a.min_accuracy)
+    if fail:
+        sys.exit("release gate failed")
 
 
 if __name__ == "__main__":

@@ -90,7 +90,8 @@ def test_absent_number_downgrades_to_insufficient():
 
 def test_matching_numbers_keep_supported_and_never_upgrade():
     assert deterministic_check("The cap is 3 courses.", "supported", _ev("limited to three (3) courses"))[0] == "supported"
-    assert deterministic_check("The cap is 4 courses.", "insufficient_evidence", _ev("limited to 3 courses"))[0] == "insufficient_evidence"
+    # A differing number in applicable evidence is a contradiction, but the check never upgrades to "supported".
+    assert deterministic_check("The cap is 4 courses.", "insufficient_evidence", _ev("limited to 3 courses"))[0] == "contradicted"
 
 
 def test_title_line_is_not_evidence():
@@ -369,3 +370,45 @@ def test_normalization_qualifiers_and_q19_compound_same_policy():
         "Graduation requires 120 total credits and a cumulative GPA of at least 2.00.",
         ev_mixed,
     ) is False
+
+
+def test_degraded_mode_is_visible_in_report_and_certificate():
+    from app.agents.skills import DEGRADED_NOTE, is_degraded
+    from app.core.certificate_pdf import build_certificate_pdf
+    from app.schemas.schemas import ComplianceAuditReport
+
+    assert is_degraded(f"neutral. [{DEGRADED_NOTE}]") and is_degraded("verification_error")
+    assert not is_degraded("Claim matches the passage.")
+    base = dict(trace_id="t1", document_title="d", domain="general", overall_score=0.5, bucket="borderline",
+                total_claims=2, reliable_claims_count=1, borderline_claims_count=1, unreliable_claims_count=0,
+                audit_hash="h", timestamp="2026-12-22T00:00:00+00:00")
+    claim = {"claim_id": "c", "text": "x", "verdict": "supported", "confidence": 0.9, "evidence_details": []}
+    report = ComplianceAuditReport(**base, claims_breakdown=[claim, {**claim, "claim_id": "d", "degraded": True}])
+    assert report.degraded_claims_count == 1
+    assert report.model_dump()["degraded_claims_count"] == 1  # present in the API payload
+    assert build_certificate_pdf(report).startswith(b"%PDF")
+
+
+def test_duration_units_and_date_formats_are_normalised():
+    from app.agents.skills import compare_claim_to_segment, extract_full_dates, extract_values
+
+    assert extract_values("within 2 weeks") == extract_values("within 14 calendar days")
+    assert extract_values("48 hours") == extract_values("2 days")
+    assert extract_values("10 business days") == extract_values("10 calendar days")  # told apart by the day-type check
+    assert extract_full_dates("on 10/30/2026") == extract_full_dates("October 30th, 2026") == {(2026, 10, 30)}
+    seg = "Appeals: A student has 14 calendar days to file an appeal of a grade decision."
+    assert compare_claim_to_segment("A student has 2 weeks to file an appeal of a grade decision.", seg)[0] == "supported"
+    assert compare_claim_to_segment("A student has 3 weeks to file an appeal of a grade decision.", seg)[0] == "contradicted"
+
+
+def test_units_and_magnitudes_are_normalised():
+    from app.agents.skills import compare_claim_to_segment, extract_values
+
+    for a, b in [("$4k", "$4,000"), ("4 thousand dollars", "4000 usd"), ("$1.5 million", "1500000"),
+                 ("90 minutes", "1.5 hours"), ("5280 feet", "1 mile"), ("2 km", "2000 meters"),
+                 ("1 gigabyte", "1000 MB"), ("3 feet", "36 inches"), ("15%", "fifteen percent")]:
+        assert extract_values(a) == extract_values(b), (a, b)
+    assert extract_values("2 km") != extract_values("3 km")
+    seg = "Fees: The scholarship pays $4,000 per term to eligible students."
+    assert compare_claim_to_segment("The scholarship pays $4k per term to eligible students.", seg)[0] == "supported"
+    assert compare_claim_to_segment("The scholarship pays $5k per term to eligible students.", seg)[0] == "contradicted"

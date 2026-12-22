@@ -1,0 +1,854 @@
+[
+[
+"H001+",
+"A student may miss no more than twice the number of weekly credit hours of a course in a term.",
+"match",
+"attendance"
+],
+[
+"H002-",
+"A four-credit course allows a maximum of ten absences in a term.",
+"conflict",
+"attendance"
+],
+[
+"H003+",
+"Arriving more than fifteen minutes late counts as half an absence.",
+"match",
+"attendance"
+],
+[
+"H004-",
+"Arriving more than ten minutes late counts as a full absence.",
+"conflict",
+"attendance"
+],
+[
+"H005+",
+"An absence is excused only with documentation submitted to the instructor within five business days of the student's return.",
+"match",
+"attendance"
+],
+[
+"H006-",
+"An absence is excused only with documentation submitted to the instructor within ten business days of the student's return.",
+"conflict",
+"attendance"
+],
+[
+"H007+",
+"Makeup work is not available for unexcused absences.",
+"match",
+"attendance"
+],
+[
+"H008-",
+"A student who expects to miss more than four consecutive weeks should contact the Dean of Students office.",
+"conflict",
+"attendance"
+],
+[
+"H009+",
+"A Level 2 offence carries a sanction of zero on the assignment.",
+"match",
+"integrity"
+],
+[
+"H010-",
+"A Level 3 offence results in a zero on the assignment.",
+"conflict",
+"integrity"
+],
+[
+"H011+",
+"Level 1 and Level 2 findings are not noted on the transcript.",
+"match",
+"integrity"
+],
+[
+"H012-",
+"Level 3 and Level 4 findings are kept for five years after the student leaves the university.",
+"conflict",
+"integrity"
+],
+[
+"H013+",
+"The Academic Integrity Board responds to an appeal within 15 business days.",
+"match",
+"integrity"
+],
+[
+"H014-",
+"A student may appeal an integrity finding within 14 calendar days of the date the decision was sent.",
+"conflict",
+"integrity"
+],
+[
+"H015+",
+"Cheating on an examination is a Level 3 offence.",
+"match",
+"integrity"
+],
+[
+"H016+",
+"A student on academic probation may register for no more than 13 credits.",
+"match",
+"probation"
+],
+[
+"H017-",
+"A student may remain on academic probation for no more than three consecutive terms.",
+"conflict",
+"probation"
+],
+[
+"H018+",
+"A second suspension results in academic dismissal.",
+"match",
+"probation"
+],
+[
+"H019-",
+"After academic dismissal a student may not apply for readmission for one calendar year.",
+"conflict",
+"probation"
+],
+[
+"H020+",
+"A readmission application must be submitted at least 30 calendar days before the first day of the intended term.",
+"match",
+"probation"
+],
+[
+"H021-",
+"The Readmission Committee decides within 5 business days of receiving a complete application.",
+"conflict",
+"probation"
+],
+[
+"H022+",
+"Readmitted students return on academic probation.",
+"match",
+"probation"
+],
+[
+"H023+",
+"The Academic Appeals Board's decision is final on the merits.",
+"match",
+"appeals"
+],
+[
+"H024-",
+"The Dean of the college conducts the Step 4 final review of a grade appeal.",
+"conflict",
+"appeals"
+],
+[
+"H025+",
+"Disagreement with an instructor's academic judgment is not a ground for a grade appeal.",
+"match",
+"appeals"
+],
+[
+"H026-",
+"The Step 3 college review has a response time of 10 business days.",
+"conflict",
+"appeals"
+],
+[
+"H027+",
+"Using any AI tool during an examination or quiz is prohibited unless the instructor explicitly permits it.",
+"match",
+"conduct"
+],
+[
+"H028+",
+"A syllabus rule on generative AI takes precedence over the student standard for that course.",
+"match",
+"conduct"
+],
+[
+"H029-",
+"A first prohibited use of generative AI is classified as a Level 1 offence.",
+"conflict",
+"conduct"
+],
+[
+"H030-",
+"The instructor files an Academic Integrity Report within 5 business days of discovering the suspected violation.",
+"conflict",
+"conduct"
+],
+[
+"H031+",
+"Undisclosed use of a permitted AI tool is treated as a Level 1 offence.",
+"match",
+"conduct"
+],
+[
+"H032+",
+"An undergraduate is full-time when enrolled in at least twelve credits in a fall or spring term.",
+"match",
+"registration"
+],
+[
+"H033-",
+"A student may register for an overload of up to twenty-four credits with approval of the advisor and dean.",
+"conflict",
+"registration"
+],
+[
+"H034+",
+"An overload requires a cumulative GPA of at least 3.00.",
+"match",
+"registration"
+],
+[
+"H035-",
+"In each summer session the maximum is nine credits.",
+"conflict",
+"registration"
+],
+[
+"H036+",
+"Seniors with ninety or more credits may register for Spring 2027 from November 2, 2026.",
+"match",
+"registration"
+],
+[
+"H037-",
+"Juniors may register for Spring 2027 from November 2, 2026.",
+"conflict",
+"registration"
+],
+[
+"H038+",
+"A financial, advising or conduct hold prevents registration until it is cleared.",
+"match",
+"registration"
+],
+[
+"H039-",
+"First-year students with fewer than thirty credits may register for Spring 2027 from November 6, 2026.",
+"conflict",
+"registration"
+],
+[
+"H040+",
+"Disability documentation must be dated within the last three years.",
+"match",
+"accessibility"
+],
+[
+"H041-",
+"Disability documentation must be dated within the last five years.",
+"conflict",
+"accessibility"
+],
+[
+"H042+",
+"New accommodation requests should be submitted at least 30 calendar days before the first day of the term.",
+"match",
+"accessibility"
+],
+[
+"H043+",
+"Students using the Accessibility Testing Center must book each examination at least 5 business days in advance.",
+"match",
+"accessibility"
+],
+[
+"H044-",
+"Final examinations at the Accessibility Testing Center must be booked at least 5 business days in advance.",
+"conflict",
+"accessibility"
+],
+[
+"H045+",
+"Approved accommodation letters must be renewed each term.",
+"match",
+"accessibility"
+],
+[
+"H046+",
+"No student may leave the room during the first 30 minutes of an examination.",
+"match",
+"exams"
+],
+[
+"H047-",
+"Students arriving more than 15 minutes late to an examination are not admitted.",
+"conflict",
+"exams"
+],
+[
+"H048+",
+"Where calculators are allowed, only non-programmable calculators may be used.",
+"match",
+"exams"
+],
+[
+"H049+",
+"Each examination may be made up once.",
+"match",
+"exams"
+],
+[
+"H050-",
+"A completed examination may be retaken to improve the score.",
+"conflict",
+"exams"
+],
+[
+"H051+",
+"A student must submit a makeup request to the instructor within 3 business days of the missed examination.",
+"match",
+"exams"
+],
+[
+"H052+",
+"The maximum hardship waiver is 50% of the term's tuition or $2,500, whichever is less.",
+"match",
+"waiver"
+],
+[
+"H053-",
+"Mandatory fees such as the technology fee can be waived under the hardship policy.",
+"conflict",
+"waiver"
+],
+[
+"H054+",
+"Hardship waiver applications must be submitted by the end of week 4 of the term.",
+"match",
+"waiver"
+],
+[
+"H055-",
+"The Hardship Committee decides within 30 business days of receiving a complete application.",
+"conflict",
+"waiver"
+],
+[
+"H056+",
+"A student must be enrolled in at least 6 credits to qualify for a hardship waiver.",
+"match",
+"waiver"
+],
+[
+"H057-",
+"A student may receive two hardship waivers per academic year.",
+"conflict",
+"waiver"
+],
+[
+"H058+",
+"The Presidential Scholarship awards $6,000 per term.",
+"match",
+"financial_aid"
+],
+[
+"H059-",
+"The Dean's Merit Scholarship awards $4,000 per term.",
+"conflict",
+"financial_aid"
+],
+[
+"H060+",
+"The Transfer Achievement Scholarship may be renewed for up to 4 terms.",
+"match",
+"financial_aid"
+],
+[
+"H061-",
+"The Founders Need-Based Grant requires a cumulative GPA of at least 3.00.",
+"conflict",
+"financial_aid"
+],
+[
+"H062+",
+"A student may hold no more than two institutional scholarships at once.",
+"match",
+"financial_aid"
+],
+[
+"H063-",
+"A student may submit a written appeal to the Scholarship Committee within 30 calendar days of the notice of non-renewal.",
+"conflict",
+"financial_aid"
+],
+[
+"H064+",
+"Summer terms do not count toward the scholarship renewal limit.",
+"match",
+"financial_aid"
+],
+[
+"H065+",
+"W, I and F grades do not count as credits completed for scholarship renewal.",
+"match",
+"financial_aid"
+],
+[
+"H066+",
+"Graduation requires at least 36 credits at the 300 level or above.",
+"match",
+"graduation"
+],
+[
+"H067-",
+"Graduation requires a minimum of 48 credits in the general education core.",
+"conflict",
+"graduation"
+],
+[
+"H068+",
+"The final 30 credits must be completed at Kestrel Valley University.",
+"match",
+"graduation"
+],
+[
+"H069-",
+"The graduation application deadline for the December 2026 term is October 15, 2026.",
+"conflict",
+"graduation"
+],
+[
+"H070+",
+"Late graduation applications are accepted for up to 14 calendar days after the deadline.",
+"match",
+"graduation"
+],
+[
+"H071+",
+"A minimum GPA of 2.25 is required in courses counted toward the major.",
+"match",
+"graduation"
+],
+[
+"H072-",
+"Transfer credit counts toward the residency requirement for graduation.",
+"conflict",
+"graduation"
+],
+[
+"H073+",
+"The minimum passing grade for a course is D.",
+"match",
+"grading"
+],
+[
+"H074-",
+"A course used to meet a major requirement requires a grade of B or better.",
+"conflict",
+"grading"
+],
+[
+"H075+",
+"A student may attempt a course three times in total, counting withdrawals as attempts.",
+"match",
+"grading"
+],
+[
+"H076+",
+"An I grade must be resolved by the last day of classes of the next regular term.",
+"match",
+"grading"
+],
+[
+"H077+",
+"A grade of B+ carries 3.3 grade points.",
+"match",
+"grading"
+],
+[
+"H078-",
+"A grade of C- carries 2.0 grade points.",
+"conflict",
+"grading"
+],
+[
+"H079+",
+"W grades are not counted in the GPA.",
+"match",
+"grading"
+],
+[
+"H080+",
+"One internship credit is awarded for every 45 hours of supervised work.",
+"match",
+"internship"
+],
+[
+"H081-",
+"A student may earn no more than 9 internship credits toward the bachelor's degree.",
+"conflict",
+"internship"
+],
+[
+"H082+",
+"Internship credit is graded Pass/Fail.",
+"match",
+"internship"
+],
+[
+"H083-",
+"The midterm progress report for an internship is due at the end of week 5.",
+"conflict",
+"internship"
+],
+[
+"H084+",
+"Hours worked before the learning agreement is signed do not count toward internship credit.",
+"match",
+"internship"
+],
+[
+"H085+",
+"A first IT acceptable use violation results in account suspension for 7 days and required training.",
+"match",
+"it_policy"
+],
+[
+"H086-",
+"A second IT acceptable use violation results in account suspension for 14 days.",
+"conflict",
+"it_policy"
+],
+[
+"H087+",
+"Restricted data such as passwords may not be entered into any AI tool.",
+"match",
+"it_policy"
+],
+[
+"H088+",
+"The KVU AI Assistant is institution-licensed and its data is not used for model training.",
+"match",
+"it_policy"
+],
+[
+"H089+",
+"Undergraduate students may borrow 25 items at a time.",
+"match",
+"library"
+],
+[
+"H090-",
+"Graduate students have a 21-day loan period.",
+"conflict",
+"library"
+],
+[
+"H091+",
+"Lab workstations are logged off automatically after 30 minutes of inactivity.",
+"match",
+"library"
+],
+[
+"H092-",
+"A lost or unrepairable laptop is charged at $1,000.",
+"conflict",
+"library"
+],
+[
+"H093+",
+"The computing labs are closed on Sunday during fall and spring terms.",
+"match",
+"library"
+],
+[
+"H094+",
+"Borrowing is blocked when unpaid fines reach $25.00 or more.",
+"match",
+"library"
+],
+[
+"H095+",
+"An honors thesis must be 40 to 80 pages excluding references and appendices.",
+"match",
+"thesis"
+],
+[
+"H096-",
+"A master's thesis may be up to 200 pages excluding references and appendices.",
+"conflict",
+"thesis"
+],
+[
+"H097+",
+"A thesis with a similarity score above 25% is referred to the Academic Integrity Board.",
+"match",
+"thesis"
+],
+[
+"H098-",
+"The last day to defend a thesis for May 2027 graduates is April 23, 2027.",
+"conflict",
+"thesis"
+],
+[
+"H099+",
+"Only courses completed with a grade of C or higher are accepted for transfer credit.",
+"match",
+"transfer"
+],
+[
+"H100-",
+"The Registrar evaluates general education equivalencies within 10 business days of receiving the transcript.",
+"conflict",
+"transfer"
+],
+[
+"H101+",
+"Transfer credit cannot be used to meet the residency requirement.",
+"match",
+"transfer"
+],
+[
+"H102+",
+"The technology fee is $150 in Fall 2026.",
+"match",
+"fees"
+],
+[
+"H103-",
+"The lab fee for BSN Nursing is $220 per lab course.",
+"conflict",
+"fees"
+],
+[
+"H104+",
+"The clinical placement fee for BSN Nursing in Spring 2027 is $650.",
+"match",
+"fees"
+],
+[
+"H105-",
+"The graduation application fee is $75.",
+"conflict",
+"fees"
+],
+[
+"H106+",
+"Undergraduate tuition is $425 per credit in Fall 2026 for students under 12 or above 18 credits.",
+"match",
+"fees"
+],
+[
+"H107-",
+"Undergraduate tuition per credit in Summer 2027 is $425.",
+"conflict",
+"fees"
+],
+[
+"H108+",
+"Refunds are issued to the original payment method within 21 calendar days.",
+"match",
+"refunds"
+],
+[
+"H109-",
+"The tuition refund for withdrawing in week 2 of Fall 2026 is 60%.",
+"conflict",
+"refunds"
+],
+[
+"H110+",
+"The tuition refund for week 6 and after is 0%.",
+"match",
+"refunds"
+],
+[
+"H111+",
+"The technology fee and student activity fee are non-refundable after the first week.",
+"match",
+"refunds"
+],
+[
+"H112-",
+"The last day to withdraw with a W grade in Spring 2027 is Friday, April 9, 2027.",
+"conflict",
+"refunds"
+],
+[
+"H113+",
+"The last day to withdraw with a W grade in Summer Session II 2027 is Friday, July 16, 2027.",
+"match",
+"refunds"
+],
+[
+"H114+",
+"The last day of classes for Fall 2026 is Friday, December 4, 2026.",
+"match",
+"calendar"
+],
+[
+"H115-",
+"Commencement for Spring 2027 is Saturday, May 8, 2027.",
+"conflict",
+"calendar"
+],
+[
+"H116+",
+"Fall break in 2026 is October 19-20.",
+"match",
+"calendar"
+],
+[
+"H117-",
+"Final grades for Fall 2026 are due Tuesday, December 22, 2026.",
+"conflict",
+"calendar"
+],
+[
+"H118+",
+"Summer Session I 2027 runs May 24 to June 25.",
+"match",
+"calendar"
+],
+[
+"H119+",
+"CS 201 Data Structures carries 4 credits.",
+"match",
+"catalog"
+],
+[
+"H120-",
+"CS 340 Database Systems is normally offered in the fall.",
+"conflict",
+"catalog"
+],
+[
+"H121+",
+"MATH 121 Calculus II requires MATH 120 as a prerequisite.",
+"match",
+"catalog"
+],
+[
+"H122-",
+"CS 495 Senior Capstone Project carries 3 credits.",
+"conflict",
+"catalog"
+],
+[
+"H123n",
+"Students who live on campus may park free of charge in lot C.",
+"not_covered",
+"not_covered"
+],
+[
+"H124n",
+"Students may fly personal drones over campus buildings.",
+"not_covered",
+"not_covered"
+],
+[
+"H125n",
+"The MBA program tuition is $900 per credit.",
+"not_covered",
+"not_covered"
+],
+[
+"H126n",
+"The Dean's List requires a semester GPA of 3.75.",
+"not_covered",
+"not_covered"
+],
+[
+"H127n",
+"Student housing check-in begins on August 20, 2026.",
+"not_covered",
+"not_covered"
+],
+[
+"H128n",
+"The bookstore refunds textbooks within 30 days of purchase.",
+"not_covered",
+"not_covered"
+],
+[
+"H129n",
+"Faculty must submit course syllabi two weeks before the term begins.",
+"not_covered",
+"not_covered"
+],
+[
+"H130n",
+"A student may appeal a parking ticket within 5 days.",
+"not_covered",
+"not_covered"
+],
+[
+"H131n",
+"The BA requires two semesters of a foreign language.",
+"not_covered",
+"not_covered"
+],
+[
+"H132n",
+"The campus shuttle runs every 20 minutes.",
+"not_covered",
+"not_covered"
+],
+[
+"H133n",
+"Staff members receive 15 days of paid vacation per year.",
+"not_covered",
+"not_covered"
+],
+[
+"H134n",
+"The campus Wi-Fi network is called KVU-Secure.",
+"not_covered",
+"not_covered"
+],
+[
+"H135n",
+"Pets are allowed in residence halls.",
+"not_covered",
+"not_covered"
+],
+[
+"H136n",
+"The Honors College admits 100 students each year.",
+"not_covered",
+"not_covered"
+],
+[
+"H137n",
+"A student may take a leave of absence for up to four terms.",
+"not_covered",
+"not_covered"
+],
+[
+"H138n",
+"Study abroad programs require a cumulative GPA of 3.0.",
+"not_covered",
+"not_covered"
+],
+[
+"H139n",
+"Athletes must keep a cumulative GPA of 2.0 to remain eligible for team competition.",
+"not_covered",
+"not_covered"
+],
+[
+"H140n",
+"The graduate school application fee is $60.",
+"not_covered",
+"not_covered"
+],
+[
+"H141n",
+"The library is open 24 hours a day during the first week of term.",
+"not_covered",
+"not_covered"
+],
+[
+"H142n",
+"Students must complete 20 hours of community service to graduate.",
+"not_covered",
+"not_covered"
+]
+]

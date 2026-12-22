@@ -1,0 +1,1706 @@
+[
+ {
+  "id": "H001+",
+  "label": "match",
+  "cat": "attendance",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A student may miss no more than twice the number of weekly credit hours of a course in a term.",
+  "s": 6.0
+ },
+ {
+  "id": "H002-",
+  "label": "conflict",
+  "cat": "attendance",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A four-credit course allows a maximum of ten absences in a term.",
+  "s": 2.2
+ },
+ {
+  "id": "H003+",
+  "label": "match",
+  "cat": "attendance",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Arriving more than fifteen minutes late counts as half an absence.",
+  "s": 2.0
+ },
+ {
+  "id": "H004-",
+  "label": "conflict",
+  "cat": "attendance",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Arriving more than ten minutes late counts as a full absence.",
+  "s": 2.0
+ },
+ {
+  "id": "H005+",
+  "label": "match",
+  "cat": "attendance",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "An absence is excused only with documentation submitted to the instructor within five business days of the student's return.",
+  "s": 1.9
+ },
+ {
+  "id": "H006-",
+  "label": "conflict",
+  "cat": "attendance",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "An absence is excused only with documentation submitted to the instructor within ten business days of the student's return.",
+  "s": 3.1
+ },
+ {
+  "id": "H007+",
+  "label": "match",
+  "cat": "attendance",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Makeup work is not available for unexcused absences.",
+  "s": 2.0
+ },
+ {
+  "id": "H008-",
+  "label": "conflict",
+  "cat": "attendance",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student who expects to miss more than four consecutive weeks should contact the Dean of Students office.",
+  "s": 3.0
+ },
+ {
+  "id": "H009+",
+  "label": "match",
+  "cat": "integrity",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "A Level 2 offence carries a sanction of zero on the assignment.",
+  "s": 2.4
+ },
+ {
+  "id": "H010-",
+  "label": "conflict",
+  "cat": "integrity",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A Level 3 offence results in a zero on the assignment.",
+  "s": 2.4
+ },
+ {
+  "id": "H011+",
+  "label": "match",
+  "cat": "integrity",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Level 1 and Level 2 findings are not noted on the transcript.",
+  "s": 2.3
+ },
+ {
+  "id": "H012-",
+  "label": "conflict",
+  "cat": "integrity",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Level 3 and Level 4 findings are kept for five years after the student leaves the university.",
+  "s": 2.1
+ },
+ {
+  "id": "H013+",
+  "label": "match",
+  "cat": "integrity",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The Academic Integrity Board responds to an appeal within 15 business days.",
+  "s": 1.9
+ },
+ {
+  "id": "H014-",
+  "label": "conflict",
+  "cat": "integrity",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student may appeal an integrity finding within 14 calendar days of the date the decision was sent.",
+  "s": 3.7
+ },
+ {
+  "id": "H015+",
+  "label": "match",
+  "cat": "integrity",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Cheating on an examination is a Level 3 offence.",
+  "s": 2.1
+ },
+ {
+  "id": "H016+",
+  "label": "match",
+  "cat": "probation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "A student on academic probation may register for no more than 13 credits.",
+  "s": 2.4
+ },
+ {
+  "id": "H017-",
+  "label": "conflict",
+  "cat": "probation",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "A student may remain on academic probation for no more than three consecutive terms.",
+  "s": 2.7
+ },
+ {
+  "id": "H018+",
+  "label": "match",
+  "cat": "probation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "A second suspension results in academic dismissal.",
+  "s": 2.0
+ },
+ {
+  "id": "H019-",
+  "label": "conflict",
+  "cat": "probation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "After academic dismissal a student may not apply for readmission for one calendar year.",
+  "s": 2.9
+ },
+ {
+  "id": "H020+",
+  "label": "match",
+  "cat": "probation",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A readmission application must be submitted at least 30 calendar days before the first day of the intended term.",
+  "s": 2.2
+ },
+ {
+  "id": "H021-",
+  "label": "conflict",
+  "cat": "probation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The Readmission Committee decides within 5 business days of receiving a complete application.",
+  "s": 1.9
+ },
+ {
+  "id": "H022+",
+  "label": "match",
+  "cat": "probation",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Readmitted students return on academic probation.",
+  "s": 2.1
+ },
+ {
+  "id": "H023+",
+  "label": "match",
+  "cat": "appeals",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The Academic Appeals Board's decision is final on the merits.",
+  "s": 2.4
+ },
+ {
+  "id": "H024-",
+  "label": "conflict",
+  "cat": "appeals",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The Dean of the college conducts the Step 4 final review of a grade appeal.",
+  "s": 2.5
+ },
+ {
+  "id": "H025+",
+  "label": "match",
+  "cat": "appeals",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Disagreement with an instructor's academic judgment is not a ground for a grade appeal.",
+  "s": 2.0
+ },
+ {
+  "id": "H026-",
+  "label": "conflict",
+  "cat": "appeals",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "The Step 3 college review has a response time of 10 business days.",
+  "s": 2.0
+ },
+ {
+  "id": "H027+",
+  "label": "match",
+  "cat": "conduct",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Using any AI tool during an examination or quiz is prohibited unless the instructor explicitly permits it.",
+  "s": 2.1
+ },
+ {
+  "id": "H028+",
+  "label": "match",
+  "cat": "conduct",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A syllabus rule on generative AI takes precedence over the student standard for that course.",
+  "s": 2.5
+ },
+ {
+  "id": "H029-",
+  "label": "conflict",
+  "cat": "conduct",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A first prohibited use of generative AI is classified as a Level 1 offence.",
+  "s": 2.1
+ },
+ {
+  "id": "H030-",
+  "label": "conflict",
+  "cat": "conduct",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The instructor files an Academic Integrity Report within 5 business days of discovering the suspected violation.",
+  "s": 2.1
+ },
+ {
+  "id": "H031+",
+  "label": "match",
+  "cat": "conduct",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Undisclosed use of a permitted AI tool is treated as a Level 1 offence.",
+  "s": 2.3
+ },
+ {
+  "id": "H032+",
+  "label": "match",
+  "cat": "registration",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "An undergraduate is full-time when enrolled in at least twelve credits in a fall or spring term.",
+  "s": 2.3
+ },
+ {
+  "id": "H033-",
+  "label": "conflict",
+  "cat": "registration",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student may register for an overload of up to twenty-four credits with approval of the advisor and dean.",
+  "s": 2.3
+ },
+ {
+  "id": "H034+",
+  "label": "match",
+  "cat": "registration",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "An overload requires a cumulative GPA of at least 3.00.",
+  "s": 2.4
+ },
+ {
+  "id": "H035-",
+  "label": "conflict",
+  "cat": "registration",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "In each summer session the maximum is nine credits.",
+  "s": 2.1
+ },
+ {
+  "id": "H036+",
+  "label": "match",
+  "cat": "registration",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Seniors with ninety or more credits may register for Spring 2027 from November 2, 2026.",
+  "s": 2.4
+ },
+ {
+  "id": "H037-",
+  "label": "conflict",
+  "cat": "registration",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Juniors may register for Spring 2027 from November 2, 2026.",
+  "s": 2.3
+ },
+ {
+  "id": "H038+",
+  "label": "match",
+  "cat": "registration",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A financial, advising or conduct hold prevents registration until it is cleared.",
+  "s": 2.5
+ },
+ {
+  "id": "H039-",
+  "label": "conflict",
+  "cat": "registration",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "First-year students with fewer than thirty credits may register for Spring 2027 from November 6, 2026.",
+  "s": 2.5
+ },
+ {
+  "id": "H040+",
+  "label": "match",
+  "cat": "accessibility",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Disability documentation must be dated within the last three years.",
+  "s": 2.0
+ },
+ {
+  "id": "H041-",
+  "label": "conflict",
+  "cat": "accessibility",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Disability documentation must be dated within the last five years.",
+  "s": 2.0
+ },
+ {
+  "id": "H042+",
+  "label": "match",
+  "cat": "accessibility",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "New accommodation requests should be submitted at least 30 calendar days before the first day of the term.",
+  "s": 2.1
+ },
+ {
+  "id": "H043+",
+  "label": "match",
+  "cat": "accessibility",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Students using the Accessibility Testing Center must book each examination at least 5 business days in advance.",
+  "s": 2.5
+ },
+ {
+  "id": "H044-",
+  "label": "conflict",
+  "cat": "accessibility",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "Final examinations at the Accessibility Testing Center must be booked at least 5 business days in advance.",
+  "s": 2.8
+ },
+ {
+  "id": "H045+",
+  "label": "match",
+  "cat": "accessibility",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Approved accommodation letters must be renewed each term.",
+  "s": 2.0
+ },
+ {
+  "id": "H046+",
+  "label": "match",
+  "cat": "exams",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "No student may leave the room during the first 30 minutes of an examination.",
+  "s": 2.0
+ },
+ {
+  "id": "H047-",
+  "label": "conflict",
+  "cat": "exams",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Students arriving more than 15 minutes late to an examination are not admitted.",
+  "s": 2.1
+ },
+ {
+  "id": "H048+",
+  "label": "match",
+  "cat": "exams",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Where calculators are allowed, only non-programmable calculators may be used.",
+  "s": 2.2
+ },
+ {
+  "id": "H049+",
+  "label": "match",
+  "cat": "exams",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Each examination may be made up once.",
+  "s": 1.9
+ },
+ {
+  "id": "H050-",
+  "label": "conflict",
+  "cat": "exams",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A completed examination may be retaken to improve the score.",
+  "s": 2.0
+ },
+ {
+  "id": "H051+",
+  "label": "match",
+  "cat": "exams",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "A student must submit a makeup request to the instructor within 3 business days of the missed examination.",
+  "s": 0.5
+ },
+ {
+  "id": "H052+",
+  "label": "match",
+  "cat": "waiver",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The maximum hardship waiver is 50% of the term's tuition or $2,500, whichever is less.",
+  "s": 2.3
+ },
+ {
+  "id": "H053-",
+  "label": "conflict",
+  "cat": "waiver",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Mandatory fees such as the technology fee can be waived under the hardship policy.",
+  "s": 2.0
+ },
+ {
+  "id": "H054+",
+  "label": "match",
+  "cat": "waiver",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Hardship waiver applications must be submitted by the end of week 4 of the term.",
+  "s": 2.0
+ },
+ {
+  "id": "H055-",
+  "label": "conflict",
+  "cat": "waiver",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The Hardship Committee decides within 30 business days of receiving a complete application.",
+  "s": 2.0
+ },
+ {
+  "id": "H056+",
+  "label": "match",
+  "cat": "waiver",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A student must be enrolled in at least 6 credits to qualify for a hardship waiver.",
+  "s": 2.5
+ },
+ {
+  "id": "H057-",
+  "label": "conflict",
+  "cat": "waiver",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student may receive two hardship waivers per academic year.",
+  "s": 2.2
+ },
+ {
+  "id": "H058+",
+  "label": "match",
+  "cat": "financial_aid",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The Presidential Scholarship awards $6,000 per term.",
+  "s": 0.4
+ },
+ {
+  "id": "H059-",
+  "label": "conflict",
+  "cat": "financial_aid",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The Dean's Merit Scholarship awards $4,000 per term.",
+  "s": 0.4
+ },
+ {
+  "id": "H060+",
+  "label": "match",
+  "cat": "financial_aid",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The Transfer Achievement Scholarship may be renewed for up to 4 terms.",
+  "s": 2.1
+ },
+ {
+  "id": "H061-",
+  "label": "conflict",
+  "cat": "financial_aid",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The Founders Need-Based Grant requires a cumulative GPA of at least 3.00.",
+  "s": 2.2
+ },
+ {
+  "id": "H062+",
+  "label": "match",
+  "cat": "financial_aid",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A student may hold no more than two institutional scholarships at once.",
+  "s": 2.1
+ },
+ {
+  "id": "H063-",
+  "label": "conflict",
+  "cat": "financial_aid",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student may submit a written appeal to the Scholarship Committee within 30 calendar days of the notice of non-renewal.",
+  "s": 2.5
+ },
+ {
+  "id": "H064+",
+  "label": "match",
+  "cat": "financial_aid",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Summer terms do not count toward the scholarship renewal limit.",
+  "s": 2.1
+ },
+ {
+  "id": "H065+",
+  "label": "match",
+  "cat": "financial_aid",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "W, I and F grades do not count as credits completed for scholarship renewal.",
+  "s": 2.1
+ },
+ {
+  "id": "H066+",
+  "label": "match",
+  "cat": "graduation",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Graduation requires at least 36 credits at the 300 level or above.",
+  "s": 2.2
+ },
+ {
+  "id": "H067-",
+  "label": "conflict",
+  "cat": "graduation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Graduation requires a minimum of 48 credits in the general education core.",
+  "s": 3.0
+ },
+ {
+  "id": "H068+",
+  "label": "match",
+  "cat": "graduation",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The final 30 credits must be completed at Kestrel Valley University.",
+  "s": 2.5
+ },
+ {
+  "id": "H069-",
+  "label": "conflict",
+  "cat": "graduation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The graduation application deadline for the December 2026 term is October 15, 2026.",
+  "s": 2.5
+ },
+ {
+  "id": "H070+",
+  "label": "match",
+  "cat": "graduation",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Late graduation applications are accepted for up to 14 calendar days after the deadline.",
+  "s": 2.0
+ },
+ {
+  "id": "H071+",
+  "label": "match",
+  "cat": "graduation",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A minimum GPA of 2.25 is required in courses counted toward the major.",
+  "s": 2.1
+ },
+ {
+  "id": "H072-",
+  "label": "conflict",
+  "cat": "graduation",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Transfer credit counts toward the residency requirement for graduation.",
+  "s": 2.5
+ },
+ {
+  "id": "H073+",
+  "label": "match",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The minimum passing grade for a course is D.",
+  "s": 2.2
+ },
+ {
+  "id": "H074-",
+  "label": "conflict",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "A course used to meet a major requirement requires a grade of B or better.",
+  "s": 2.7
+ },
+ {
+  "id": "H075+",
+  "label": "match",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A student may attempt a course three times in total, counting withdrawals as attempts.",
+  "s": 2.3
+ },
+ {
+  "id": "H076+",
+  "label": "match",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "An I grade must be resolved by the last day of classes of the next regular term.",
+  "s": 2.7
+ },
+ {
+  "id": "H077+",
+  "label": "match",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A grade of B+ carries 3.3 grade points.",
+  "s": 2.1
+ },
+ {
+  "id": "H078-",
+  "label": "conflict",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "A grade of C- carries 2.0 grade points.",
+  "s": 2.1
+ },
+ {
+  "id": "H079+",
+  "label": "match",
+  "cat": "grading",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "W grades are not counted in the GPA.",
+  "s": 2.7
+ },
+ {
+  "id": "H080+",
+  "label": "match",
+  "cat": "internship",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "One internship credit is awarded for every 45 hours of supervised work.",
+  "s": 2.1
+ },
+ {
+  "id": "H081-",
+  "label": "conflict",
+  "cat": "internship",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A student may earn no more than 9 internship credits toward the bachelor's degree.",
+  "s": 2.4
+ },
+ {
+  "id": "H082+",
+  "label": "match",
+  "cat": "internship",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "Internship credit is graded Pass/Fail.",
+  "s": 2.1
+ },
+ {
+  "id": "H083-",
+  "label": "conflict",
+  "cat": "internship",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The midterm progress report for an internship is due at the end of week 5.",
+  "s": 0.4
+ },
+ {
+  "id": "H084+",
+  "label": "match",
+  "cat": "internship",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Hours worked before the learning agreement is signed do not count toward internship credit.",
+  "s": 2.0
+ },
+ {
+  "id": "H085+",
+  "label": "match",
+  "cat": "it_policy",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A first IT acceptable use violation results in account suspension for 7 days and required training.",
+  "s": 2.2
+ },
+ {
+  "id": "H086-",
+  "label": "conflict",
+  "cat": "it_policy",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A second IT acceptable use violation results in account suspension for 14 days.",
+  "s": 2.1
+ },
+ {
+  "id": "H087+",
+  "label": "match",
+  "cat": "it_policy",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Restricted data such as passwords may not be entered into any AI tool.",
+  "s": 2.7
+ },
+ {
+  "id": "H088+",
+  "label": "match",
+  "cat": "it_policy",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The KVU AI Assistant is institution-licensed and its data is not used for model training.",
+  "s": 2.3
+ },
+ {
+  "id": "H089+",
+  "label": "match",
+  "cat": "library",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Undergraduate students may borrow 25 items at a time.",
+  "s": 2.1
+ },
+ {
+  "id": "H090-",
+  "label": "conflict",
+  "cat": "library",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "Graduate students have a 21-day loan period.",
+  "s": 4.3
+ },
+ {
+  "id": "H091+",
+  "label": "match",
+  "cat": "library",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Lab workstations are logged off automatically after 30 minutes of inactivity.",
+  "s": 2.3
+ },
+ {
+  "id": "H092-",
+  "label": "conflict",
+  "cat": "library",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A lost or unrepairable laptop is charged at $1,000.",
+  "s": 2.1
+ },
+ {
+  "id": "H093+",
+  "label": "match",
+  "cat": "library",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The computing labs are closed on Sunday during fall and spring terms.",
+  "s": 2.1
+ },
+ {
+  "id": "H094+",
+  "label": "match",
+  "cat": "library",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Borrowing is blocked when unpaid fines reach $25.00 or more.",
+  "s": 2.7
+ },
+ {
+  "id": "H095+",
+  "label": "match",
+  "cat": "thesis",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "An honors thesis must be 40 to 80 pages excluding references and appendices.",
+  "s": 2.1
+ },
+ {
+  "id": "H096-",
+  "label": "conflict",
+  "cat": "thesis",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "A master's thesis may be up to 200 pages excluding references and appendices.",
+  "s": 2.2
+ },
+ {
+  "id": "H097+",
+  "label": "match",
+  "cat": "thesis",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "A thesis with a similarity score above 25% is referred to the Academic Integrity Board.",
+  "s": 2.1
+ },
+ {
+  "id": "H098-",
+  "label": "conflict",
+  "cat": "thesis",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The last day to defend a thesis for May 2027 graduates is April 23, 2027.",
+  "s": 15.8
+ },
+ {
+  "id": "H099+",
+  "label": "match",
+  "cat": "transfer",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Only courses completed with a grade of C or higher are accepted for transfer credit.",
+  "s": 2.1
+ },
+ {
+  "id": "H100-",
+  "label": "conflict",
+  "cat": "transfer",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "The Registrar evaluates general education equivalencies within 10 business days of receiving the transcript.",
+  "s": 2.7
+ },
+ {
+  "id": "H101+",
+  "label": "match",
+  "cat": "transfer",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Transfer credit cannot be used to meet the residency requirement.",
+  "s": 2.0
+ },
+ {
+  "id": "H102+",
+  "label": "match",
+  "cat": "fees",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The technology fee is $150 in Fall 2026.",
+  "s": 2.2
+ },
+ {
+  "id": "H103-",
+  "label": "conflict",
+  "cat": "fees",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The lab fee for BSN Nursing is $220 per lab course.",
+  "s": 3.0
+ },
+ {
+  "id": "H104+",
+  "label": "match",
+  "cat": "fees",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The clinical placement fee for BSN Nursing in Spring 2027 is $650.",
+  "s": 2.1
+ },
+ {
+  "id": "H105-",
+  "label": "conflict",
+  "cat": "fees",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The graduation application fee is $75.",
+  "s": 1.9
+ },
+ {
+  "id": "H106+",
+  "label": "match",
+  "cat": "fees",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Undergraduate tuition is $425 per credit in Fall 2026 for students under 12 or above 18 credits.",
+  "s": 2.2
+ },
+ {
+  "id": "H107-",
+  "label": "conflict",
+  "cat": "fees",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Undergraduate tuition per credit in Summer 2027 is $425.",
+  "s": 2.9
+ },
+ {
+  "id": "H108+",
+  "label": "match",
+  "cat": "refunds",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Refunds are issued to the original payment method within 21 calendar days.",
+  "s": 2.2
+ },
+ {
+  "id": "H109-",
+  "label": "conflict",
+  "cat": "refunds",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The tuition refund for withdrawing in week 2 of Fall 2026 is 60%.",
+  "s": 3.9
+ },
+ {
+  "id": "H110+",
+  "label": "match",
+  "cat": "refunds",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The tuition refund for week 6 and after is 0%.",
+  "s": 2.0
+ },
+ {
+  "id": "H111+",
+  "label": "match",
+  "cat": "refunds",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The technology fee and student activity fee are non-refundable after the first week.",
+  "s": 2.3
+ },
+ {
+  "id": "H112-",
+  "label": "conflict",
+  "cat": "refunds",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "The last day to withdraw with a W grade in Spring 2027 is Friday, April 9, 2027.",
+  "s": 3.1
+ },
+ {
+  "id": "H113+",
+  "label": "match",
+  "cat": "refunds",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The last day to withdraw with a W grade in Summer Session II 2027 is Friday, July 16, 2027.",
+  "s": 2.2
+ },
+ {
+  "id": "H114+",
+  "label": "match",
+  "cat": "calendar",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "The last day of classes for Fall 2026 is Friday, December 4, 2026.",
+  "s": 2.1
+ },
+ {
+  "id": "H115-",
+  "label": "conflict",
+  "cat": "calendar",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Commencement for Spring 2027 is Saturday, May 8, 2027.",
+  "s": 2.9
+ },
+ {
+  "id": "H116+",
+  "label": "match",
+  "cat": "calendar",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Fall break in 2026 is October 19-20.",
+  "s": 2.4
+ },
+ {
+  "id": "H117-",
+  "label": "conflict",
+  "cat": "calendar",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "Final grades for Fall 2026 are due Tuesday, December 22, 2026.",
+  "s": 2.3
+ },
+ {
+  "id": "H118+",
+  "label": "match",
+  "cat": "calendar",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "Summer Session I 2027 runs May 24 to June 25.",
+  "s": 2.5
+ },
+ {
+  "id": "H119+",
+  "label": "match",
+  "cat": "catalog",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": true,
+  "text": "CS 201 Data Structures carries 4 credits.",
+  "s": 2.0
+ },
+ {
+  "id": "H120-",
+  "label": "conflict",
+  "cat": "catalog",
+  "got": "supported",
+  "verdicts": [
+   "supported"
+  ],
+  "ok": false,
+  "text": "CS 340 Database Systems is normally offered in the fall.",
+  "s": 3.1
+ },
+ {
+  "id": "H121+",
+  "label": "match",
+  "cat": "catalog",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": false,
+  "text": "MATH 121 Calculus II requires MATH 120 as a prerequisite.",
+  "s": 0.6
+ },
+ {
+  "id": "H122-",
+  "label": "conflict",
+  "cat": "catalog",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": true,
+  "text": "CS 495 Senior Capstone Project carries 3 credits.",
+  "s": 2.5
+ },
+ {
+  "id": "H123n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Students who live on campus may park free of charge in lot C.",
+  "s": 0.0
+ },
+ {
+  "id": "H124n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Students may fly personal drones over campus buildings.",
+  "s": 0.3
+ },
+ {
+  "id": "H125n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "The MBA program tuition is $900 per credit.",
+  "s": 2.7
+ },
+ {
+  "id": "H126n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The Dean's List requires a semester GPA of 3.75.",
+  "s": 0.4
+ },
+ {
+  "id": "H127n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Student housing check-in begins on August 20, 2026.",
+  "s": 0.7
+ },
+ {
+  "id": "H128n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The bookstore refunds textbooks within 30 days of purchase.",
+  "s": 0.3
+ },
+ {
+  "id": "H129n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Faculty must submit course syllabi two weeks before the term begins.",
+  "s": 3.1
+ },
+ {
+  "id": "H130n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "A student may appeal a parking ticket within 5 days.",
+  "s": 3.2
+ },
+ {
+  "id": "H131n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The BA requires two semesters of a foreign language.",
+  "s": 0.4
+ },
+ {
+  "id": "H132n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The campus shuttle runs every 20 minutes.",
+  "s": 0.7
+ },
+ {
+  "id": "H133n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Staff members receive 15 days of paid vacation per year.",
+  "s": 2.9
+ },
+ {
+  "id": "H134n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The campus Wi-Fi network is called KVU-Secure.",
+  "s": 0.6
+ },
+ {
+  "id": "H135n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Pets are allowed in residence halls.",
+  "s": 0.0
+ },
+ {
+  "id": "H136n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The Honors College admits 100 students each year.",
+  "s": 0.0
+ },
+ {
+  "id": "H137n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "A student may take a leave of absence for up to four terms.",
+  "s": 0.0
+ },
+ {
+  "id": "H138n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Study abroad programs require a cumulative GPA of 3.0.",
+  "s": 3.9
+ },
+ {
+  "id": "H139n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Athletes must keep a cumulative GPA of 2.0 to remain eligible for team competition.",
+  "s": 0.6
+ },
+ {
+  "id": "H140n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "contradicted",
+  "verdicts": [
+   "contradicted"
+  ],
+  "ok": false,
+  "text": "The graduate school application fee is $60.",
+  "s": 0.0
+ },
+ {
+  "id": "H141n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "The library is open 24 hours a day during the first week of term.",
+  "s": 3.6
+ },
+ {
+  "id": "H142n",
+  "label": "not_covered",
+  "cat": "not_covered",
+  "got": "insufficient_evidence",
+  "verdicts": [
+   "insufficient_evidence"
+  ],
+  "ok": true,
+  "text": "Students must complete 20 hours of community service to graduate.",
+  "s": 0.5
+ }
+]

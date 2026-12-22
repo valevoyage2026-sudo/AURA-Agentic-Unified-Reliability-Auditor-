@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     DENSE_RETRIEVAL: bool = True
     QDRANT_SEGMENT_COLLECTION: str = "aura_policy_segments"
     EMBED_MODEL: str = "nomic-embed-text"
+    RERANK_MODEL: str = ""  # e.g. BAAI/bge-reranker-base; empty = off (measure on the answer key before enabling)
+    RERANK_TOP_N: int = 8
     DENSE_MIN_SCORE: float = 0.6  # lowest cosine similarity at which a dense-only hit is served
     
 

@@ -14,6 +14,7 @@ def _short_upload_batch_window(monkeypatch):
 def _no_dense_index(monkeypatch):
     """Unit tests run on BM25 alone; no embeddings, no writes to the real Qdrant."""
     monkeypatch.setattr(settings, "DENSE_RETRIEVAL", False)
+    monkeypatch.setattr(settings, "RERANK_MODEL", "")
 
 
 @pytest.fixture(autouse=True)

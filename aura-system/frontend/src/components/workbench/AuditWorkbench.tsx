@@ -294,6 +294,7 @@ export interface AuditReportData {
   reliable_claims_count: number;
   borderline_claims_count: number;
   unreliable_claims_count: number;
+  degraded_claims_count?: number;
   claims_breakdown: ClaimItem[];
   audit_hash: string;
   timestamp: string;
@@ -1189,6 +1190,11 @@ export const AuditWorkbench: React.FC = () => {
                   <div className="text-[11px] text-slate-500 mt-0.5">
                     {auditReport.reliable_claims_count} of {auditReport.claims_breakdown.length} statements match your policies.
                   </div>
+                  {!!auditReport.degraded_claims_count && (
+                    <div className="text-[11px] text-amber-800 mt-0.5" role="status">
+                      {auditReport.degraded_claims_count} statement(s) were checked in reduced-confidence mode (the language model was unavailable). Have a person review them.
+                    </div>
+                  )}
                 </div>
 
                 <div className="text-right text-[11px] text-slate-500 flex items-center gap-1">

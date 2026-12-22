@@ -1,0 +1,44 @@
+KESTREL VALLEY UNIVERSITY
+University Libraries and Academic Computing Labs
+LIBRARY AND LAB ACCESS RULES
+Document: KVU-LIB-023   Version 1.1   Issued: July 20, 2026   Effective: August 24, 2026
+
+1. BORROWING LIMITS
+   Undergraduate students ........ 25 items at a time, 21-day loan, 2 renewals
+   Graduate students ............. 50 items at a time, 42-day loan, 3 renewals
+   Faculty and staff ............. 100 items at a time, semester loan
+   Course reserve items .......... 3-hour in-library loan, no renewals
+   Laptops and tablets ........... 1 device at a time, 3-day loan, no renewals
+
+2. OVERDUE FINES
+   General collection books ...... $0.25 per day
+   Course reserve items .......... $1.00 per hour
+   Laptops and tablets ........... $5.00 per day
+   Maximum fine per item ......... $20.00 for books; $100.00 for devices
+   An item 30 days overdue is treated as lost. The replacement cost plus a
+   $15.00 processing fee is charged, and the overdue fine is waived.
+   Borrowing is blocked when unpaid fines reach $25.00 or more.
+
+3. COMPUTING LAB HOURS (Fall and Spring terms)
+   Monday - Thursday ............. 8:00 a.m. - 10:00 p.m.
+   Friday ........................ 8:00 a.m. - 6:00 p.m.
+   Saturday ...................... 10:00 a.m. - 4:00 p.m.
+   Sunday ........................ Closed
+   During final examination week, the Engineering Lab (Room E-210) is open
+   24 hours from Sunday noon to Friday 6:00 p.m.
+   Summer hours: Monday - Friday, 9:00 a.m. - 5:00 p.m.
+
+4. EQUIPMENT DAMAGE AND LOSS CHARGES
+   Damage to lab or loaned equipment is charged at the actual repair cost
+   plus a $25.00 processing fee.
+   Lost or unrepairable laptop ...... $1,200.00
+   Lost or unrepairable tablet ...... $450.00
+   Lost charger or adapter .......... $45.00
+   Damaged 3D printer component ..... actual repair cost, at least $75.00
+
+5. CONDUCT IN LABS
+   No food in computing labs; covered drinks only. Users must badge in with
+   a KVU student ID card. Lab workstations are logged off automatically after
+   30 minutes of inactivity, and unsaved work is lost.
+
+Questions: library@kestrelvalley.edu (fictional address for testing)

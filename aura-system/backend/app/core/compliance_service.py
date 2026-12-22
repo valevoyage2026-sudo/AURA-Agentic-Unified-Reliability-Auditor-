@@ -40,7 +40,7 @@ from app.agents.fact_agent import FactVerificationAgent
 from app.agents.citation_agent import CitationVerificationAgent
 from app.agents.logic_agent import ContradictionAgent
 from app.agents.evaluator_agent import EvaluatorAgent
-from app.agents.skills import content_terms, extract_values, split_segments
+from app.agents.skills import content_terms, extract_course_codes, extract_values, split_segments, is_degraded
 from app.db.session import SessionLocal, init_db
 import logging
 import os
@@ -55,6 +55,7 @@ from app.db import crud as db_crud
 logger = logging.getLogger(__name__)
 from app.retrieval.vector_store import VectorRetriever
 from app.retrieval.dense_index import dense_index
+from app.retrieval.reranker import rerank as rerank_scores
 
 # Initialize PostgreSQL tables on startup if database is available
 try:
@@ -81,6 +82,38 @@ def _scoped_doc_id(base_id: str, org_id: str) -> str:
 def _org_documents(org_id: str) -> Dict[str, Dict[str, Any]]:
     """Documents that belong to one organization. Nothing is shared between organizations."""
     return {k: d for k, d in INGESTED_DOCUMENTS_STORE.items() if d.get("org_id", DEFAULT_ORG_ID) == org_id}
+
+
+_VOCAB_CACHE: Dict[str, tuple] = {}
+
+
+def _library_vocab(org_id: str) -> set:
+    """Every content term in one organization's policies (cached until its documents change)."""
+    docs = _org_documents(org_id)
+    key = tuple(sorted((d["doc_id"], len(d.get("content") or "")) for d in docs.values()))
+    cached = _VOCAB_CACHE.get(org_id)
+    if cached and cached[0] == key:
+        return cached[1]
+    vocab: set = set()
+    for d in docs.values():
+        vocab |= content_terms(f"{d.get('title') or ''} {d.get('content') or ''}")
+    _VOCAB_CACHE[org_id] = (key, vocab)
+    return vocab
+
+
+def _outside_library(claim_text: str, org_id: str) -> List[str]:
+    """
+    Words that make a claim about something the policy library never mentions, or [] when it is in scope.
+    Two unseen content words, or one unseen acronym / course code, is enough ("MBA", "parking ticket"): such a
+    claim can be neither confirmed nor contradicted by policies that do not talk about its subject.
+    """
+    vocab = _library_vocab(org_id)
+    if not vocab:
+        return []
+    unseen = sorted(t for t in content_terms(claim_text) if t not in vocab and not t.isdigit() and len(t) > 2)
+    special = {m.lower() for m in re.findall(r"\b[A-Z]{3,}\b", claim_text)} | extract_course_codes(claim_text)
+    strong = [t for t in unseen if t in special]
+    return unseen if (len(unseen) >= 2 or strong) else []
 
 
 _MONTH_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d", re.IGNORECASE)
@@ -243,8 +276,21 @@ _MONTH_NUM = {
 }
 
 
+_AS_OF_PREFIX_RE = re.compile(r"\b(?:as of|effective(?: on)?|since)\s+", re.IGNORECASE)
+
+
 def _extract_claim_date(text: str) -> Optional[str]:
-    """Extract an explicit calendar date (YYYY-MM-DD) from a claim, if present."""
+    """
+    The date a claim is stated "as of" (YYYY-MM-DD), used to pick which policy version was in force.
+    Only dates introduced by "as of", "effective" or "since" count: any other date in a claim is a
+    value to verify (the answer), not a reason to hide the policy that states it.
+    """
+    m = _AS_OF_PREFIX_RE.search(text)
+    return _extract_claim_date_raw(text[m.end():]) if m else None
+
+
+def _extract_claim_date_raw(text: str) -> Optional[str]:
+    """First calendar date in `text` as YYYY-MM-DD (ISO or 'Month D, YYYY')."""
     m_iso = _ISO_DATE_RE.search(text)
     if m_iso:
         return m_iso.group(1)
@@ -256,6 +302,16 @@ def _extract_claim_date(text: str) -> Optional[str]:
         if 1 <= day <= 31:
             return f"{year:04d}-{mon:02d}-{day:02d}"
     return None
+
+
+_POLICY_EFFECTIVE_RE = re.compile(r"\beffective(?:\s+date)?\s*[:\-]?\s*(?=[A-Za-z]{3,9}\.?\s+\d|20\d{2}-)", re.IGNORECASE)
+
+
+def _effective_date_from_text(content: str) -> Optional[str]:
+    """The policy's own 'Effective: August 1, 2026' header (first 2,000 characters), as YYYY-MM-DD."""
+    head = content[:2000]
+    m = _POLICY_EFFECTIVE_RE.search(head)
+    return _extract_claim_date_raw(head[m.end():]) if m else None
 
 
 class ComplianceAuditService:
@@ -317,6 +373,12 @@ class ComplianceAuditService:
             
         timestamp = datetime.now(timezone.utc).isoformat()
         
+        metadata = dict(request.metadata or {})
+        if not metadata.get("effective_date"):
+            eff = _effective_date_from_text(request.content)
+            if eff:
+                metadata["effective_date"] = eff  # the policy's own header; an uploader-set value always wins
+
         INGESTED_DOCUMENTS_STORE[doc_id] = {
             "doc_id": doc_id,
             "org_id": org_id,
@@ -325,7 +387,7 @@ class ComplianceAuditService:
             "content": request.content,
             "chunks": raw_chunks,
             "source_trust_tier": request.source_trust_tier,
-            "metadata": request.metadata,
+            "metadata": metadata,
             "timestamp": timestamp
         }
 
@@ -342,7 +404,7 @@ class ComplianceAuditService:
                     content=request.content,
                     chunks=raw_chunks,
                     source_trust_tier=request.source_trust_tier,
-                    metadata_json=request.metadata,
+                    metadata_json=metadata,
                     timestamp=timestamp
                 )
                 db.merge(db_doc)
@@ -498,6 +560,10 @@ class ComplianceAuditService:
         order = []
         for i in sorted(fused, key=lambda i: fused[i] + 0.02 * rows[i][2], reverse=True):
             order.append(i)
+        top = order[:settings.RERANK_TOP_N]
+        scores = rerank_scores(claim_text, [rows[i][4] for i in top])
+        if scores:
+            order = [i for _, i in sorted(zip(scores, top), key=lambda t: -t[0])] + order[len(top):]
         return [
             Evidence(
                 source_id=rows[i][3],
@@ -552,10 +618,16 @@ class ComplianceAuditService:
                 v_res = fact_agent.execute(claim, matched_evidence, on_event)
                 
             verifications.append(v_res)
-            
+
+            unseen = _outside_library(query_text, org_id) if claim.type != "citation" else []
+            if unseen and v_res.verdict in ("supported", "contradicted"):
+                v_res.verdict = "insufficient_evidence"
+                v_res.confidence = min(v_res.confidence, 0.3)
+                v_res.rationale = f"Not covered: the policy library never mentions {', '.join(unseen)}."
+
             # Contradiction check against evidence
-            c_res = contradiction_agent.execute(claim, matched_evidence, on_event)
-            if c_res.verdict == "contradicted":
+            c_res = contradiction_agent.execute(claim, matched_evidence, on_event) if not unseen else None
+            if c_res is not None and c_res.verdict == "contradicted":
                 verifications.append(c_res)
                 v_res.verdict = "contradicted"
                 if "Conflicting active policies" not in (v_res.rationale or ""):
@@ -617,7 +689,8 @@ class ComplianceAuditService:
                 "evidence_details": evidence_details,
                 "rationale": v_res.rationale,
                 "human_explanation": human_exp,
-                "suggested_repair": suggested_repair
+                "suggested_repair": suggested_repair,
+                "degraded": is_degraded(v_res.rationale),
             }
             claims_breakdown.append(claim_item)
             if on_claim_verified is not None:
@@ -728,6 +801,11 @@ class ComplianceAuditService:
         cert_hash = report.audit_hash
         
         if request.format == "markdown":
+            degraded_line = (
+                f"- **Reduced confidence:** `{report.degraded_claims_count}` claim(s) were checked by the rule-based fallback "
+                "(language model unavailable or an agent failed); have a person review them.\n"
+                if report.degraded_claims_count else ""
+            )
             content = f"""# 🛡️ AURA Enterprise Compliance Audit Certificate
 
 **Document Title:** {report.document_title}  
@@ -745,7 +823,7 @@ class ComplianceAuditService:
 - **Reliable Claims:** `{report.reliable_claims_count}`
 - **Borderline Claims:** `{report.borderline_claims_count}`
 - **Unreliable / Non-Compliant Claims:** `{report.unreliable_claims_count}`
-
+{degraded_line}
 ---
 
 ### Claim Breakdown & Audit Lineage
