@@ -152,6 +152,13 @@ def build_certificate_pdf(report: ComplianceAuditReport) -> bytes:
     pdf.set_text_color(*INK)
     pdf.set_xy(cx, y)
     pdf.cell(cw, 5, f"{report.total_claims} statements checked")
+    if report.degraded_claims_count:
+        pdf.set_font("Helvetica", "I", 8)
+        pdf.set_text_color(*AMBER)
+        pdf.set_xy(cx, y + 5)
+        pdf.cell(cw, 4, f"{report.degraded_claims_count} checked in reduced-confidence mode: review by a person")
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.set_text_color(*INK)
     row_y = y + 8
     for name, col, n in grouped:
         pdf.set_fill_color(*col)

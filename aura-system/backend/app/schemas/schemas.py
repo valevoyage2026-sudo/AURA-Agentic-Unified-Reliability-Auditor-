@@ -4,7 +4,7 @@ Frozen by Dev 4 for Week 1 foundation.
 """
 
 from typing import Literal, Optional, List, Dict, Any, Tuple, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 import hashlib
@@ -150,6 +150,12 @@ class ComplianceAuditReport(BaseModel):
     org_id: str = "default"
     policy_versions: Dict[str, int] = Field(default_factory=dict)
     referenced_documents: List[Dict[str, Any]] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def degraded_claims_count(self) -> int:
+        """Claims judged by the rule-based fallback or a failed agent, so the reader can see reduced confidence."""
+        return sum(1 for c in self.claims_breakdown if c.get("degraded"))
 
 
 class AuditExportRequest(BaseModel):

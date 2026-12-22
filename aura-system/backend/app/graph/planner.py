@@ -316,7 +316,10 @@ def _extract_raw_spans(text: str) -> List[Tuple[int, int, str]]:
         is_line_ordinal = bool(
             preceding_word.isdigit()
             and len(preceding_word) <= 3
-            and re.search(r'(?:^|\n)\s*' + re.escape(preceding_word) + r'$', text[:punc_start])
+            and (
+                re.search(r'(?:^|\n)\s*' + re.escape(preceding_word) + r'$', text[:punc_start])
+                or text[curr_start:punc_start].strip() == preceding_word  # "2." opening a sentence mid-line
+            )
         )
         if punc_end < n and (is_line_ordinal or _is_abbreviation_or_ordinal(preceding_word)):
             continue

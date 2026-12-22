@@ -1,0 +1,24 @@
+fee_type,amount_usd,term,program
+"Undergraduate tuition, flat rate (12-18 credits)",5100.00,Fall 2026,All undergraduate programs
+"Undergraduate tuition, flat rate (12-18 credits)",5100.00,Spring 2027,All undergraduate programs
+"Undergraduate tuition, per credit (under 12 or above 18 credits)",425.00,Fall 2026,All undergraduate programs
+"Undergraduate tuition, per credit (under 12 or above 18 credits)",425.00,Spring 2027,All undergraduate programs
+"Undergraduate tuition, per credit",410.00,Summer 2027,All undergraduate programs
+"Graduate tuition, per credit",690.00,Fall 2026,MS Data Science
+"Graduate tuition, per credit",690.00,Spring 2027,MS Data Science
+Technology fee,150.00,Fall 2026,All programs
+Technology fee,150.00,Spring 2027,All programs
+Technology fee,75.00,Summer 2027,All programs
+Student activity fee,85.00,Fall 2026,All programs
+Student activity fee,85.00,Spring 2027,All programs
+"Lab fee, per lab course",220.00,Fall 2026,BS Computer Science
+"Lab fee, per lab course",220.00,Spring 2027,BS Computer Science
+"Lab fee, per lab course",260.00,Fall 2026,BSN Nursing
+"Lab fee, per lab course",260.00,Spring 2027,BSN Nursing
+Clinical placement fee,650.00,Spring 2027,BSN Nursing
+Program fee,300.00,Fall 2026,BA Economics
+Program fee,300.00,Spring 2027,BA Economics
+Graduation application fee,100.00,Spring 2027,All programs
+Late graduation application fee,50.00,Spring 2027,All programs
+Late registration fee,75.00,Spring 2027,All programs
+Thesis binding and deposit fee,120.00,Spring 2027,MS Data Science

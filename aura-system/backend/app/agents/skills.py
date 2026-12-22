@@ -38,8 +38,15 @@ MIN_COVERAGE = 0.6
 def _stem(word: str) -> str:
     for suf in ("ing", "ed", "es", "s"):
         if len(word) > len(suf) + 3 and word.endswith(suf):
-            return word[: -len(suf)]
+            stem = word[: -len(suf)]
+            # "transferred" -> "transfer" (doubled final consonant from inflection)
+            return stem[:-1] if suf in ("ing", "ed") and len(stem) > 3 and stem[-1] == stem[-2] and stem[-1] not in "aeioulsz" else stem
     return word
+
+
+_LIMIT_PHRASES = [
+    (re.compile(r"\b(?:at most|up to|no more than|not more than|maximum of)\b"), "maximum"),
+]
 
 
 _COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,5})[\s\-]?(\d{2,4}[A-Za-z]?)\b")
@@ -62,7 +69,10 @@ def extract_course_codes(text: str) -> set:
 
 def content_terms(text: str) -> set:
     """Lower-cased, lightly stemmed content words (stop words and bare numbers removed, course codes preserved)."""
-    words = re.findall(r"[a-z0-9]+", text.lower())
+    lowered = text.lower()
+    for pat, repl in _LIMIT_PHRASES:
+        lowered = pat.sub(repl, lowered)
+    words = re.findall(r"[a-z0-9]+", lowered)
     terms = {_stem(w) for w in words if w not in _STOP and not w.isdigit() and len(w) > 1}
     terms |= extract_course_codes(text)
     return terms
@@ -124,6 +134,12 @@ def extract_full_dates(text: str) -> set:
             dates.add((d.year, d.month, d.day))
         except ValueError:
             pass
+    # Formats the patterns above miss: "10/30/2026", "October 30th, 2026" (US order, month first).
+    import dateparser
+    for m in re.finditer(r"\b\d{1,2}/\d{1,2}/20\d{2}\b|\b[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)\s+20\d{2}\b", lower):
+        d = dateparser.parse(m.group(0), languages=["en"], settings={"DATE_ORDER": "MDY", "STRICT_PARSING": True})
+        if d:
+            dates.add((d.year, d.month, d.day))
     return dates
 
 
@@ -170,10 +186,56 @@ def detect_date_conflict(claim_text: str, evidence_passages: List[Evidence]) -> 
     return None
 
 
+_UREG: Any = None
+# Measures that convert to one base unit with pint, so "2 weeks" == "14 days" and "5280 feet" == "1 mile".
+# (surface word -> pint unit, base unit). Days are NOT converted: business vs calendar days are told apart
+# by the day-type check, which needs the raw number.
+_MEASURES = {
+    "week": ("week", "day"), "hour": ("hour", "day"), "minute": ("minute", "day"),
+    "kilometer": ("kilometer", "meter"), "kilometre": ("kilometer", "meter"), "km": ("kilometer", "meter"),
+    "meter": ("meter", "meter"), "metre": ("meter", "meter"), "mile": ("mile", "meter"),
+    "foot": ("foot", "meter"), "feet": ("foot", "meter"), "ft": ("foot", "meter"), "inch": ("inch", "meter"), "inche": ("inch", "meter"),
+    "kb": ("kilobyte", "byte"), "mb": ("megabyte", "byte"), "gb": ("gigabyte", "byte"), "tb": ("terabyte", "byte"),
+    "kilobyte": ("kilobyte", "byte"), "megabyte": ("megabyte", "byte"), "gigabyte": ("gigabyte", "byte"), "terabyte": ("terabyte", "byte"),
+    "kg": ("kilogram", "kilogram"), "kilogram": ("kilogram", "kilogram"), "pound": ("pound", "kilogram"), "lb": ("pound", "kilogram"),
+}
+_MEASURE_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?)[\s-]*(?:(?:business|working|calendar)\s+)?(" + "|".join(sorted(_MEASURES, key=len, reverse=True)) + r")(?:e?s)?\b")
+_MAGNITUDE_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s?(k|thousand|million|billion)\b")
+_MAGNITUDE = {"k": 1e3, "thousand": 1e3, "million": 1e6, "billion": 1e9}
+
+
+def _to_base(amount: float, unit: str, base: str) -> float:
+    """Converts a measure to its base unit with pint."""
+    global _UREG
+    if _UREG is None:
+        import pint
+        _UREG = pint.UnitRegistry()
+    return (amount * _UREG(unit)).to(base).magnitude
+
+
+def _durations(lower: str) -> Tuple[set, str]:
+    """Spelled-out magnitudes ("$4k", "1.5 million") and measures in different units become one comparable number."""
+    vals: set = set()
+
+    def magnitude(m):
+        return f" {_canon(f'{float(m.group(1)) * _MAGNITUDE[m.group(2)]:.10g}')} "
+
+    def measure(m):
+        unit, base = _MEASURES[m.group(2)]
+        try:
+            vals.add(_canon(f"{_to_base(float(m.group(1)), unit, base):.6g}"))
+        except Exception:  # an unknown unit must never break extraction
+            return m.group(0)
+        return " "
+    lower = _MAGNITUDE_RE.sub(magnitude, lower)
+    return vals, _MEASURE_RE.sub(measure, lower)
+
+
 def extract_values(text: str) -> set:
-    """Normalised comparable values: month-day/ISO dates, years, and plain numbers/amounts/percentages."""
+    """Normalised comparable values: month-day/ISO dates, years, durations, and plain numbers/amounts/percentages."""
     lower = _numerals(text.lower().replace(",", ""))
-    vals = set()
+    vals, lower = _durations(lower)
     for m in re.finditer(r"\b(20\d{2})-(\d{2})-(\d{2})\b", lower):
         vals.add(m.group(1))
         vals.add(f"d{int(m.group(2))}-{int(m.group(3))}")
@@ -296,6 +358,17 @@ def _term_scope_mismatch(claim_text: str, segment: str) -> bool:
     return bool(c_weeks and s_weeks and not (c_weeks & s_weeks))
 
 
+_SUBJECT_END_RE = re.compile(r"\b(?:is|are|was|were|has|have|must|may|can|will|requires?|allows?|pays?|awards?|applies|apply)\b")
+
+
+def _subject_terms(claim: str) -> set:
+    """Content terms of the claim's subject phrase (text before its first verb or preposition), e.g. 'late return fee'."""
+    low = claim.lower()
+    m = _SUBJECT_END_RE.search(low)
+    head = low[: m.start()] if m else ""
+    return content_terms(re.split(r"\b(?:to|from|with|in|of|for|on|at|by)\b", head)[0])
+
+
 def compare_claim_to_segment(
     claim_text: str,
     segment: str,
@@ -324,18 +397,32 @@ def compare_claim_to_segment(
     # Three or more values all matching in one passage is strong evidence even when the wording differs
     # (a table row says "award per term usd", the claim says "pays").
     needed = 0.4 if len(claim_vals) >= 3 and claim_vals <= seg_vals else min_coverage
+    # An explicit shared scope ("week 3" in both) already pins the passage to the claim, so wording may differ more.
+    if _WEEK_NUM_RE.findall(claim_text) and set(_WEEK_NUM_RE.findall(claim_text)) <= set(_WEEK_NUM_RE.findall(segment)):
+        needed = min(needed, 0.5)
     if coverage < needed:
         return None, coverage
 
     claim_lower, seg_lower = claim_text.lower(), segment.lower()
     if claim_vals and seg_vals and not claim_vals <= seg_vals:
+        # A different number only contradicts a passage about the same subject ("late return fee" vs
+        # "late graduation application fee" is a different fee, not a conflict).
+        if not _subject_terms(clean_claim) <= content_terms(segment):
+            return None, coverage
         return "contradicted", coverage
 
+    # Polarity is judged on the clause of the passage that addresses the claim: "A second suspension results in
+    # dismissal, after which the student may not reapply" must not read as a negation of the first clause.
+    clauses = [c for c in re.split(r"[,;]|\bafter which\b|\bbut\b", seg_lower) if c.strip()] or [seg_lower]
+    seg_lower = max(clauses, key=lambda c: len(claim_terms & content_terms(c)))
     claim_neg = bool(_ANY_NEG.search(claim_lower))
     claim_strong_neg = bool(_STRONG_NEG.search(claim_lower))
     seg_strong_neg = bool(_STRONG_NEG.search(seg_lower))
-    if claim_neg and not claim_strong_neg and not seg_strong_neg:
-        return None, coverage  # a weak negation ("without", "no") the passage never addresses: abstain, don't contradict
+    if claim_neg and not claim_strong_neg:
+        if not _ANY_NEG.search(seg_lower):
+            return None, coverage  # a weak negation ("without", "no") the passage never addresses: abstain, don't contradict
+        if not seg_strong_neg:
+            claim_neg = False  # both sides carry the same weak negation ("no more than"): not a polarity difference
     if claim_neg != seg_strong_neg and (claim_neg or seg_strong_neg):
         return "contradicted", coverage
     return "supported", coverage
@@ -349,17 +436,29 @@ def _codes(text: str) -> List[str]:
     return [re.sub(r"\s+", "", m) for m in _CODE_RE.findall(text)]
 
 
+_UNIT_RE = re.compile(r"\b(?:\d+(?:\.\d+)?|" + "|".join(_NUM_WORDS) + r")[\s-]+(?:(\w+)[\s-]+)?(\w+)")
+
+
+def _unit_words(text: str) -> set:
+    """Words right after a number ('5 business days' -> business, day), crudely singularised."""
+    out = set()
+    for m in _UNIT_RE.finditer(text.lower()):
+        out |= {w.rstrip("s") for w in m.groups() if w and w not in _STOP}
+    return out
+
+
 def assess_claim_against_evidence(claim_text: str, evidence: List[Evidence]) -> Tuple[str, List[str], str]:
     """Segment-level, evidence-bound verdict: supported | contradicted | insufficient_evidence."""
     claim_codes = set(_codes(claim_text))
-    hits = []  # (coverage, verdict, source_id, subject_match)
+    hits = []  # (coverage, verdict, source_id, subject_match, shares_unit, shared_terms)
+    claim_units = _unit_words(claim_text)
     for ev in evidence:
         # Multi-line passages are segmented; single-line text is already a segment.
         for seg in (split_segments(ev.text) if "\n" in ev.text else [ev.text]):
             verdict, coverage = compare_claim_to_segment(claim_text, seg)
             if verdict:
                 seg_codes = _codes(seg)
-                hits.append((coverage, verdict, ev.source_id, bool(seg_codes) and seg_codes[0] in claim_codes))
+                hits.append((coverage, verdict, ev.source_id, bool(seg_codes) and seg_codes[0] in claim_codes, bool(claim_units & _unit_words(seg)), len(content_terms(claim_text) & content_terms(seg))))
     # A passage *about* the claimed identifier outranks one that merely mentions it
     # (e.g. CS 301's "Prerequisites: CS 201" must not decide a claim about CS 201).
     if claim_codes and any(h[3] for h in hits):
@@ -377,9 +476,13 @@ def assess_claim_against_evidence(claim_text: str, evidence: List[Evidence]) -> 
         close = [h for h in hits if h[0] >= top - 0.15]
         supported = [h[2] for h in close if h[1] == "supported"]
         contradicted = [h[2] for h in close if h[1] == "contradicted"]
-        contradicted_all = [h[2] for h in hits if h[1] == "contradicted"]
-        if supported and contradicted and set(supported) != set(contradicted):
-            both = sorted(set(supported) | set(contradicted))
+        # A second policy only counts as conflicting if it states a value in the claim's unit and shares 4+ content terms.
+        # A policy that also supports the claim somewhere is not in conflict with it: its other passages
+        # (sibling table rows, other clauses) merely talk about something else.
+        supporting_docs = {h[2] for h in hits if h[1] == "supported"}
+        contradicted_all = [h[2] for h in hits if h[1] == "contradicted" and h[4] and h[5] >= 4 and h[2] not in supporting_docs]
+        if supported and contradicted_all and set(supported) != set(contradicted_all):
+            both = sorted(set(supported) | set(contradicted_all))
             return "contradicted", both, "Conflicting active policies: claim matches one policy but conflicts with another."
         if supported:
             return "supported", sorted(set(supported)), "Claim values match the matching policy passage."
@@ -599,6 +702,15 @@ def _has_applicable_evidence(
     return max_cov >= min_applicable_cov or value_matched or same_source_compound
 
 
+DEGRADED_NOTE = "rule-based fallback: language model unavailable"
+
+
+def is_degraded(rationale: Optional[str]) -> bool:
+    """True when a verdict came from the rule-based fallback or a failed agent, not the normal NLI/LLM path."""
+    r = rationale or ""
+    return DEGRADED_NOTE in r or r.startswith(("infra_failure", "verification_error"))
+
+
 def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tuple[Literal["supported", "contradicted", "insufficient_evidence"], float, List[str], str]:
     """
     Determines whether evidence_passages semantically entail, contradict, or are neutral/insufficient for claim_text.
@@ -651,9 +763,9 @@ def check_entailment(claim_text: str, evidence_passages: List[Evidence]) -> Tupl
     verdict, refs, rationale = assess_claim_against_evidence(claim_text, evidence_passages)
     by_id = {e.source_id: e.confidence for e in evidence_passages}
     if verdict == "insufficient_evidence":
-        return verdict, 0.3, evidence_refs, f"Retrieved evidence in {', '.join(evidence_refs)} is neutral or insufficient to verify claim."
+        return verdict, 0.3, evidence_refs, f"Retrieved evidence in {', '.join(evidence_refs)} is neutral or insufficient to verify claim. [{DEGRADED_NOTE}]"
     avg_conf = sum(by_id.get(r, 0.5) for r in refs) / len(refs)
-    return verdict, round(avg_conf, 2), refs, f"{rationale} ({', '.join(refs)})"
+    return verdict, round(avg_conf, 2), refs, f"{rationale} ({', '.join(refs)}) [{DEGRADED_NOTE}]"
 
 
 def _load_bge_reranker(model_name: str = "BAAI/bge-reranker-base") -> Any:

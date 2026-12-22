@@ -1,0 +1,229 @@
+{
+  "institution": "Kestrel Valley University",
+  "document": "KVU-REG-024",
+  "academic_year": "2026-2027",
+  "generated": "2026-07-15",
+  "offerings": [
+    {
+      "course_code": "CS 101",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 120,
+      "instructor": "Dr. Maya Okafor",
+      "prerequisites": []
+    },
+    {
+      "course_code": "CS 101",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 120,
+      "instructor": "Prof. Daniel Reyes",
+      "prerequisites": []
+    },
+    {
+      "course_code": "CS 201",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 60,
+      "instructor": "Dr. Priya Raman",
+      "prerequisites": [
+        "CS 101"
+      ]
+    },
+    {
+      "course_code": "CS 201",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 60,
+      "instructor": "Dr. Priya Raman",
+      "prerequisites": [
+        "CS 101"
+      ]
+    },
+    {
+      "course_code": "CS 250",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 45,
+      "instructor": "Dr. Henrik Larsen",
+      "prerequisites": [
+        "MATH 120"
+      ]
+    },
+    {
+      "course_code": "CS 310",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 40,
+      "instructor": "Dr. Henrik Larsen",
+      "prerequisites": [
+        "CS 201",
+        "CS 250"
+      ]
+    },
+    {
+      "course_code": "CS 340",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 40,
+      "instructor": "Dr. Lena Fischer",
+      "prerequisites": [
+        "CS 201"
+      ]
+    },
+    {
+      "course_code": "CS 420",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 35,
+      "instructor": "Dr. Samuel Adeyemi",
+      "prerequisites": [
+        "CS 310",
+        "STAT 210"
+      ]
+    },
+    {
+      "course_code": "CS 495",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 24,
+      "instructor": "Prof. Daniel Reyes",
+      "prerequisites": [
+        "CS 310"
+      ],
+      "notes": "Senior standing (90+ credits) required"
+    },
+    {
+      "course_code": "CS 495",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 24,
+      "instructor": "Dr. Maya Okafor",
+      "prerequisites": [
+        "CS 310"
+      ],
+      "notes": "Senior standing (90+ credits) required"
+    },
+    {
+      "course_code": "CS 610",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 20,
+      "instructor": "Dr. Samuel Adeyemi",
+      "prerequisites": [
+        "CS 420"
+      ]
+    },
+    {
+      "course_code": "MATH 120",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 90,
+      "instructor": "Dr. Grace Liu",
+      "prerequisites": []
+    },
+    {
+      "course_code": "MATH 120",
+      "term": "Summer 2027",
+      "section": "S1",
+      "seats": 30,
+      "instructor": "Dr. Grace Liu",
+      "prerequisites": []
+    },
+    {
+      "course_code": "MATH 121",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 60,
+      "instructor": "Dr. Omar Haddad",
+      "prerequisites": [
+        "MATH 120"
+      ]
+    },
+    {
+      "course_code": "STAT 210",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 70,
+      "instructor": "Dr. Omar Haddad",
+      "prerequisites": [
+        "MATH 120"
+      ]
+    },
+    {
+      "course_code": "STAT 210",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 70,
+      "instructor": "Dr. Grace Liu",
+      "prerequisites": [
+        "MATH 120"
+      ]
+    },
+    {
+      "course_code": "ECON 101",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 150,
+      "instructor": "Prof. Ruth Abernathy",
+      "prerequisites": []
+    },
+    {
+      "course_code": "ECON 301",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 40,
+      "instructor": "Prof. Ruth Abernathy",
+      "prerequisites": [
+        "ECON 101",
+        "MATH 120"
+      ]
+    },
+    {
+      "course_code": "BIOL 150",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 80,
+      "instructor": "Dr. Isabel Moreno",
+      "prerequisites": []
+    },
+    {
+      "course_code": "NURS 210",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 32,
+      "instructor": "Prof. Hannah Whitfield",
+      "prerequisites": [
+        "BIOL 150"
+      ],
+      "notes": "BIOL 150 grade of B- or better"
+    },
+    {
+      "course_code": "ENGL 110",
+      "term": "Fall 2026",
+      "section": "01",
+      "seats": 25,
+      "instructor": "Dr. Thomas Byrne",
+      "prerequisites": []
+    },
+    {
+      "course_code": "PHIL 220",
+      "term": "Spring 2027",
+      "section": "01",
+      "seats": 35,
+      "instructor": "Dr. Thomas Byrne",
+      "prerequisites": [
+        "ENGL 110"
+      ]
+    },
+    {
+      "course_code": "INTN 390",
+      "term": "Summer 2027",
+      "section": "S1",
+      "seats": 50,
+      "instructor": "Career Development Center (faculty sponsor assigned)",
+      "prerequisites": [],
+      "notes": "Variable 1-6 credits; see KVU-CAR-017"
+    }
+  ]
+}

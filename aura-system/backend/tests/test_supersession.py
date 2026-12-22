@@ -223,3 +223,26 @@ def test_audit_report_surfaces_active_policy_conflict_with_both_sources():
     assert set(cb["evidence_refs"]) >= {d1.doc_id, d2.doc_id}
     assert "Conflicting active policies" in cb["rationale"]
     assert "disagree" in cb["human_explanation"].lower()
+
+
+def test_effective_date_is_read_from_policy_header_unless_uploader_sets_it():
+    from app.core.compliance_service import compliance_service, INGESTED_DOCUMENTS_STORE, _effective_date_from_text
+    from app.schemas.schemas import DocumentIngestRequest
+
+    header = "Transfer Credit Policy\nPolicy number: KVU-REG-007    Version: 1.4\nIssued: February 12, 2026    Effective: August 1, 2026\n"
+    assert _effective_date_from_text(header + "Body.") == "2026-08-01"
+    assert _effective_date_from_text("Policy text effective 2026-09-01 for all terms.") == "2026-09-01"
+    assert _effective_date_from_text("Issued: February 12, 2026. No effective line.") is None
+    assert _effective_date_from_text("Takes effect when the dean signs.") is None
+
+    r = compliance_service.ingest_document(
+        DocumentIngestRequest(title="T.txt", content=header + "A maximum of 60 credits may be transferred.", domain="academic"),
+        org_id="eff_hdr_org",
+    )
+    assert INGESTED_DOCUMENTS_STORE[r.doc_id]["metadata"]["effective_date"] == "2026-08-01"
+    r2 = compliance_service.ingest_document(
+        DocumentIngestRequest(title="T2.txt", content=header + "Another body.", domain="academic",
+                              metadata={"effective_date": "2026-09-15"}),
+        org_id="eff_hdr_org",
+    )
+    assert INGESTED_DOCUMENTS_STORE[r2.doc_id]["metadata"]["effective_date"] == "2026-09-15"
